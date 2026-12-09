@@ -48,11 +48,13 @@ jobs:
       - name: Checkout source
         uses: actions/checkout@v4
 
-      - name: Set up JDK 11
-        uses: actions/setup-java@v4
+      # 新版 Android cmdline-tools 的 sdkmanager 要求 JDK 17+，先用它安装 SDK，
+      # 装完后切回 JDK 11 再跑 Gradle（项目 Gradle 7.4 / AGP 7.1.2 对应 JDK 11）。
+      - name: Set up JDK 17 for Android SDK tools
+        uses: actions/setup-java@v5
         with:
           distribution: temurin
-          java-version: '11'
+          java-version: '17'
 
       - name: Set up Flutter
         uses: subosito/flutter-action@v2
@@ -70,6 +72,12 @@ jobs:
           yes | sdkmanager --licenses > /dev/null || true
           sdkmanager "platform-tools" "platforms;android-31" "platforms;android-33" \
             "build-tools;31.0.0" "build-tools;33.0.0" "build-tools;30.0.3"
+
+      - name: Set up JDK 11 for build
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '11'
 
       - name: flutter pub get
         run: flutter pub get
@@ -279,7 +287,9 @@ jobs:
       - name: Set up Flutter
         uses: subosito/flutter-action@v2
         with:
-          flutter-version: ${{ env.FLUTTER_VERSION }}
+          # Flutter 3.0.5 的 Windows 生成器只认 VS2019，而 windows-latest 只有 VS2022，
+          # 这里单独使用最后一个 Dart 2.x 稳定版 3.7.12（支持 VS2022）。
+          flutter-version: '3.7.12'
           channel: stable
           cache: true
 

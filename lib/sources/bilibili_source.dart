@@ -1,0 +1,299 @@
+import '../models.dart';
+import '../services/http_client.dart';
+import '../services/text_utils.dart';
+import '../services/wbi.dart';
+import 'source.dart';
+
+/// B 站公开视频源：只读取公开视频信息与公开播放流。
+/// 用户可自行填 SESSDATA 以访问自己账号已有的清晰度，不绕过大会员限制。
+class BilibiliSource extends ContentSource {
+  BilibiliSource({AppHttpClient? httpClient, WbiSigner? signer})
+      : _http = httpClient ?? AppHttpClient(),
+        _signer = signer ?? WbiSigner(httpClient: httpClient);
+
+  final AppHttpClient _http;
+  final WbiSigner _signer;
+  SourceContext _context = const SourceContext();
+
+  @override
+  String get id => 'bilibili';
+
+  @override
+  String get name => '哔哩哔哩';
+
+  @override
+  String get description =>
+      '搜索公开视频，默认只取音频流或音视频混合流；可在设置里填自己的 SESSDATA。';
+
+  @override
+  bool get supportsSearch => true;
+
+  @override
+  bool get supportsCatalog => true;
+
+  @override
+  bool get supportsImport => true;
+
+  @override
+  List<String> get categories => const <String>[
+        '有声小说',
+        '评书',
+        '相声',
+        '广播剧',
+        '白噪音',
+      ];
+
+  @override
+  void configure(SourceContext context) {
+    _context = context;
+  }
+
+  Map<String, String> get _headers {
+    final headers = <String, String>{
+      'Referer': 'https://www.bilibili.com/',
+      'Origin': 'https://www.bilibili.com',
+    };
+    final cookie = _context.biliSessData.trim();
+    if (cookie.isNotEmpty) {
+      headers['Cookie'] = 'SESSDATA=$cookie';
+    }
+    return headers;
+  }
+
+  @override
+  Future<List<Book>> search(String keyword, {int page = 1}) async {
+    if (keyword.trim().isEmpty) return <Book>[];
+    final uri = await _signer.signedUri(
+      'api.bilibili.com',
+      '/x/web-interface/search/type',
+      <String, dynamic>{
+        'search_type': 'video',
+        'keyword': keyword.trim(),
+        'page': page,
+        'page_size': 20,
+      },
+    );
+    final json = await _http.getJson(uri, extraHeaders: _headers);
+    if (json['code'] != 0) {
+      throw Exception(json['message']?.toString() ?? 'B 站搜索失败');
+    }
+    final results = json['data']?['result'];
+    if (results is! List) return <Book>[];
+
+    return results.map((dynamic raw) {
+      final item = raw as Map;
+      final bvid = '${item['bvid'] ?? ''}';
+      final title = TextUtils.stripHtml('${item['title'] ?? ''}');
+      final cover = TextUtils.fixUrl('${item['pic'] ?? ''}');
+      final duration = int.tryParse('${item['duration'] ?? ''}') ?? 0;
+      return Book.create(
+        sourceId: id,
+        rawId: bvid,
+        title: title,
+        author: '${item['author'] ?? ''}',
+        coverUrl: cover,
+        description: TextUtils.stripHtml('${item['description'] ?? ''}'),
+        sourceUrl: 'https://www.bilibili.com/video/$bvid',
+        category: '视频音频',
+        extra: <String, dynamic>{
+          'bvid': bvid,
+          'aid': item['aid'],
+          'duration': duration,
+        },
+      );
+    }).where((Book book) => book.rawId.isNotEmpty).toList();
+  }
+
+  @override
+  Future<List<Book>> catalog({String category = '', int page = 1}) {
+    final keyword = category.trim().isEmpty ? '有声小说' : category.trim();
+    return search(keyword, page: page);
+  }
+
+  @override
+  Future<Book> detail(Book book) async {
+    final bvid = '${book.extra['bvid'] ?? book.rawId}';
+    final json = await _http.getJson(
+      Uri.https('api.bilibili.com', '/x/web-interface/view', <String, dynamic>{
+        'bvid': bvid,
+      }),
+      extraHeaders: _headers,
+    );
+    if (json['code'] != 0) {
+      throw Exception(json['message']?.toString() ?? 'B 站详情获取失败');
+    }
+    final data = json['data'] as Map;
+    final pages = data['pages'] as List? ?? <dynamic>[];
+    final chapters = pages.isEmpty
+        ? <Chapter>[
+            Chapter(
+              id: '${data['cid'] ?? '1'}',
+              title: '正片',
+              duration: Duration(seconds: int.tryParse('${data['duration']}') ?? 0),
+              extra: <String, dynamic>{'cid': data['cid']},
+            ),
+          ]
+        : pages.map((dynamic raw) {
+            final page = raw as Map;
+            final cid = '${page['cid'] ?? ''}';
+            return Chapter(
+              id: cid,
+              title: '${page['part'] ?? 'P${page['page']}'}',
+              duration: Duration(
+                seconds: int.tryParse('${page['duration'] ?? ''}') ?? 0,
+              ),
+              extra: <String, dynamic>{'cid': cid, 'page': page['page']},
+            );
+          }).toList();
+
+    return book.copyWith(
+      title: '${data['title'] ?? book.title}',
+      author: '${data['owner']?['name'] ?? book.author}',
+      coverUrl: TextUtils.fixUrl('${data['pic'] ?? book.coverUrl}'),
+      description: TextUtils.stripHtml('${data['desc'] ?? book.description}'),
+      sourceUrl: 'https://www.bilibili.com/video/$bvid',
+      chapters: chapters,
+      extra: <String, dynamic>{
+        ...book.extra,
+        'bvid': bvid,
+        'aid': data['aid'],
+      },
+    );
+  }
+
+  @override
+  Future<Playable> resolve(Book book, Chapter chapter) async {
+    final bvid = '${book.extra['bvid'] ?? book.rawId}';
+    String? cid = chapter.extra['cid'] as String?;
+    if (cid == null || cid.isEmpty) {
+      final detailed = await detail(book);
+      cid = detailed.chapters.isEmpty ? null : detailed.chapters.first.id;
+    }
+    if (cid == null || cid.isEmpty) {
+      throw Exception('未找到 B 站分 P 的 CID');
+    }
+
+    final qn = _context.biliSessData.trim().isEmpty ? 32 : 64;
+    Map<String, dynamic>? data;
+    try {
+      data = await _playUrlData(
+        bvid: bvid,
+        cid: cid,
+        qn: qn,
+        fnval: 1,
+      );
+      if (_durl(data) == null) {
+        data = await _playUrlData(
+          bvid: bvid,
+          cid: cid,
+          qn: qn,
+          fnval: 16,
+        );
+      }
+    } catch (_) {
+      data = await _legacyPlayUrlData(bvid: bvid, cid: cid, qn: qn, fnval: 1);
+    }
+
+    final durl = _durl(data);
+    if (durl != null && durl['url'] != null) {
+      return Playable(
+        kind: PlayableKind.audio,
+        url: TextUtils.fixUrl('${durl['url']}'),
+        headers: _headers,
+        mimeType: 'audio/mp4',
+      );
+    }
+
+    final audioList = data['dash']?['audio'];
+    if (audioList is List && audioList.isNotEmpty) {
+      final sorted = List<Map>.from(audioList.map((dynamic e) => e as Map))
+        ..sort((Map a, Map b) {
+            final left = int.tryParse('${a['bandwidth'] ?? 0}') ?? 0;
+            final right = int.tryParse('${b['bandwidth'] ?? 0}') ?? 0;
+            return right.compareTo(left);
+          });
+      final first = sorted.first;
+      final url = first['baseUrl'] ?? first['base_url'];
+      if (url != null) {
+        return Playable(
+          kind: PlayableKind.dashAudio,
+          url: TextUtils.fixUrl('$url'),
+          headers: _headers,
+          mimeType: 'audio/mp4',
+        );
+      }
+    }
+    throw Exception('B 站未返回可播放的音频流（可能需要登录或地区限制）');
+  }
+
+  Future<Map<String, dynamic>> _playUrlData({
+    required String bvid,
+    required String cid,
+    required int qn,
+    required int fnval,
+  }) async {
+    final uri = await _signer.signedUri(
+      'api.bilibili.com',
+      '/x/player/wbi/playurl',
+      <String, dynamic>{
+        'bvid': bvid,
+        'cid': cid,
+        'qn': qn,
+        'fnval': fnval,
+        'fnver': 0,
+        'fourk': 0,
+        'platform': 'html5',
+      },
+    );
+    final json = await _http.getJson(uri, extraHeaders: _headers);
+    if (json['code'] != 0) {
+      throw Exception(json['message']?.toString() ?? 'B 站播放地址获取失败');
+    }
+    return json['data'] as Map<String, dynamic>;
+  }
+
+  Future<Map<String, dynamic>> _legacyPlayUrlData({
+    required String bvid,
+    required String cid,
+    required int qn,
+    required int fnval,
+  }) async {
+    final json = await _http.getJson(
+      Uri.https('api.bilibili.com', '/x/player/playurl', <String, dynamic>{
+        'bvid': bvid,
+        'cid': cid,
+        'qn': qn,
+        'fnval': fnval,
+        'fnver': 0,
+        'fourk': 0,
+        'platform': 'html5',
+      }),
+      extraHeaders: _headers,
+    );
+    if (json['code'] != 0) {
+      throw Exception(json['message']?.toString() ?? 'B 站播放地址获取失败');
+    }
+    return json['data'] as Map<String, dynamic>;
+  }
+
+  Map? _durl(Map<String, dynamic>? data) {
+    final list = data?['durl'];
+    if (list is List && list.isNotEmpty) return list.first as Map;
+    return null;
+  }
+
+  @override
+  Future<Book?> importLink(String input) async {
+    final match = RegExp(r'(BV[0-9A-Za-z]{10})').firstMatch(input);
+    if (match == null) return null;
+    final bvid = match.group(1)!;
+    final stub = Book.create(
+      sourceId: id,
+      rawId: bvid,
+      title: 'B 站视频 $bvid',
+      sourceUrl: 'https://www.bilibili.com/video/$bvid',
+      extra: <String, dynamic>{'bvid': bvid},
+    );
+    return detail(stub);
+  }
+}

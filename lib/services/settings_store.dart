@@ -1,0 +1,122 @@
+import 'dart:convert';
+
+import 'package:flutter/foundation.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+import '../models.dart';
+
+class SettingsStore extends ChangeNotifier {
+  SettingsStore(this._prefs) {
+    _load();
+  }
+
+  final SharedPreferences _prefs;
+
+  static const String _kBiliCookie = 'bili_sessdata';
+  static const String _kCustomFeeds = 'custom_feeds';
+  static const String _kWebdavUrl = 'webdav_url';
+  static const String _kWebdavUser = 'webdav_user';
+  static const String _kWebdavPassword = 'webdav_password';
+  static const String _kLocalPath = 'local_path';
+  static const String _kDisabledSources = 'disabled_sources';
+  static const String _kSpeed = 'playback_speed';
+
+  late String biliSessData;
+  late List<String> customFeeds;
+  late String webdavUrl;
+  late String webdavUser;
+  late String webdavPassword;
+  late String localPath;
+  late List<String> disabledSources;
+  late double speed;
+
+  void _load() {
+    biliSessData = _prefs.getString(_kBiliCookie) ?? '';
+    customFeeds = _decodeList(_prefs.getString(_kCustomFeeds));
+    webdavUrl = _prefs.getString(_kWebdavUrl) ?? '';
+    webdavUser = _prefs.getString(_kWebdavUser) ?? '';
+    webdavPassword = _prefs.getString(_kWebdavPassword) ?? '';
+    localPath = _prefs.getString(_kLocalPath) ?? '';
+    disabledSources = _decodeList(_prefs.getString(_kDisabledSources));
+    speed = _prefs.getDouble(_kSpeed) ?? 1.0;
+  }
+
+  static List<String> _decodeList(String? value) {
+    if (value == null || value.isEmpty) return <String>[];
+    try {
+      final decoded = jsonDecode(value) as List;
+      return decoded.map((dynamic e) => '$e').toList();
+    } catch (_) {
+      return <String>[];
+    }
+  }
+
+  SourceContext get context => SourceContext(
+        biliSessData: biliSessData,
+        customFeeds: List<String>.from(customFeeds),
+        webdavUrl: webdavUrl,
+        webdavUser: webdavUser,
+        webdavPassword: webdavPassword,
+        localPath: localPath,
+      );
+
+  bool isEnabled(String sourceId) => !disabledSources.contains(sourceId);
+
+  void setSourceEnabled(String sourceId, bool enabled) {
+    final next = List<String>.from(disabledSources);
+    if (enabled) {
+      next.remove(sourceId);
+    } else if (!next.contains(sourceId)) {
+      next.add(sourceId);
+    }
+    disabledSources = next;
+    _prefs.setString(_kDisabledSources, jsonEncode(next));
+    notifyListeners();
+  }
+
+  Future<void> setBiliSessData(String value) async {
+    biliSessData = value.trim();
+    await _prefs.setString(_kBiliCookie, biliSessData);
+    notifyListeners();
+  }
+
+  Future<void> setWebdav(
+    String url,
+    String user,
+    String password,
+  ) async {
+    webdavUrl = url.trim();
+    webdavUser = user.trim();
+    webdavPassword = password;
+    await _prefs.setString(_kWebdavUrl, webdavUrl);
+    await _prefs.setString(_kWebdavUser, webdavUser);
+    await _prefs.setString(_kWebdavPassword, webdavPassword);
+    notifyListeners();
+  }
+
+  Future<void> setLocalPath(String value) async {
+    localPath = value.trim();
+    await _prefs.setString(_kLocalPath, localPath);
+    notifyListeners();
+  }
+
+  Future<void> setSpeed(double value) async {
+    speed = value;
+    await _prefs.setDouble(_kSpeed, value);
+    notifyListeners();
+  }
+
+  Future<void> addCustomFeed(String url) async {
+    final value = url.trim();
+    if (value.isEmpty || customFeeds.contains(value)) return;
+    customFeeds = <String>[...customFeeds, value];
+    await _prefs.setString(_kCustomFeeds, jsonEncode(customFeeds));
+    notifyListeners();
+  }
+
+  Future<void> removeCustomFeed(String url) async {
+    customFeeds = customFeeds.where((String item) => item != url).toList();
+    await _prefs.setString(_kCustomFeeds, jsonEncode(customFeeds));
+    notifyListeners();
+  }
+}

@@ -8,17 +8,19 @@ plugins {
 
 // 发布签名：CI 通过组织 secrets 注入 KEYSTORE_FILE / KEYSTORE_PASSWORD / KEY_ALIAS / KEY_PASSWORD。
 // 本地未配置时回退 debug 签名，保证 `flutter run --release` 仍可运行。
-val keystoreFile: String? = System.getenv("KEYSTORE_FILE")
-val keystorePassword: String? = System.getenv("KEYSTORE_PASSWORD")
-val keyAlias: String? = System.getenv("KEY_ALIAS")
-val keyPassword: String? = System.getenv("KEY_PASSWORD")
+// 注意：变量名不要与 SigningConfig 的属性同名（keyAlias / keyPassword 等），
+// 否则 lambda 里会解析成属性自身，赋值等于没生效（AGP 会报 missing required property）。
+val releaseKeystore: String? = System.getenv("KEYSTORE_FILE")
+val releaseStorePassword: String? = System.getenv("KEYSTORE_PASSWORD")
+val releaseKeyAlias: String? = System.getenv("KEY_ALIAS")
+val releaseKeyPassword: String? = System.getenv("KEY_PASSWORD")
 val hasReleaseSigning: Boolean =
-    keystoreFile != null &&
-        keystoreFile.trim().isNotEmpty() &&
-        File(keystoreFile).exists() &&
-        !keystorePassword.isNullOrBlank() &&
-        !keyAlias.isNullOrBlank() &&
-        !keyPassword.isNullOrBlank()
+    releaseKeystore != null &&
+        releaseKeystore.trim().isNotEmpty() &&
+        File(releaseKeystore).exists() &&
+        !releaseStorePassword.isNullOrBlank() &&
+        !releaseKeyAlias.isNullOrBlank() &&
+        !releaseKeyPassword.isNullOrBlank()
 
 android {
     namespace = "com.tinghu.tingshu_app"
@@ -45,10 +47,10 @@ android {
         create("release") {
             // 仅在四要素齐全且 keystore 文件存在时赋值，避免空值写入签名配置。
             if (hasReleaseSigning) {
-                storeFile = File(keystoreFile!!)
-                storePassword = keystorePassword
-                keyAlias = keyAlias
-                keyPassword = keyPassword
+                storeFile = File(releaseKeystore!!)
+                storePassword = releaseStorePassword
+                keyAlias = releaseKeyAlias
+                keyPassword = releaseKeyPassword
             }
         }
     }

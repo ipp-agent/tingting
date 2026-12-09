@@ -1,0 +1,167 @@
+name: Build Flutter APK
+
+on:
+  push:
+    branches: [ main, master ]
+    tags: [ 'v*' ]
+  pull_request:
+    branches: [ main, master ]
+  workflow_dispatch:
+
+# 创建 GitHub Release 需要写入 contents 的权限
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v4
+
+      # 本项目 android/ 由 Flutter 3.0.x 模板生成（Gradle 7.4 / AGP 7.1.2 / Kotlin 1.6.10），
+      # 对应 JDK 11；pubspec 的 Dart 约束也是 >=2.17 <3.0，因此固定 Flutter 3.0.5。
+      - name: Set up JDK 11
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '11'
+
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.0.5'
+          channel: stable
+          cache: true
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install Android SDK platform and build tools
+        run: |
+          set -e
+          yes | sdkmanager --licenses > /dev/null || true
+          sdkmanager "platform-tools" "platforms;android-31" "platforms;android-33" \
+            "build-tools;31.0.0" "build-tools;33.0.0" "build-tools;30.0.3"
+
+      - name: flutter pub get
+        run: flutter pub get
+
+      - name: Analyze
+        run: flutter analyze
+
+      - name: Run tests
+        run: flutter test
+
+      # 签名密钥统一使用 organization secrets：KEYSTORE_BASE64 / KEYSTORE_PASSWORD / KEY_ALIAS / KEY_PASSWORD
+      - name: Prepare signing keystore
+        env:
+          SECRET_KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          SECRET_KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          SECRET_KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          SECRET_KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          set -e
+          B64=$(printf '%s' "$SECRET_KEYSTORE_BASE64" | tr -d '[:space:]')
+          STORE_PASS=$(printf '%s' "$SECRET_KEYSTORE_PASSWORD" | tr -d '[:space:]')
+          ALIAS=$(printf '%s' "$SECRET_KEY_ALIAS" | tr -d '[:space:]')
+          KEY_PASS=$(printf '%s' "$SECRET_KEY_PASSWORD" | tr -d '[:space:]')
+          if [ -z "$B64" ]; then
+            if [[ "${{ github.ref }}" == refs/tags/* ]]; then
+              echo "::error::读取不到组织签名密钥 KEYSTORE_BASE64，请检查 organization secrets 的仓库授权范围，已阻止产出 debug 签名包"
+              exit 1
+            else
+              echo "::warning::未读取到组织签名密钥，本次构建回退 debug 签名（仅用于验证，不会发布）"
+            fi
+          else
+            KEYSTORE_PATH="$RUNNER_TEMP/release.jks"
+            printf '%s' "$B64" | base64 -d > "$KEYSTORE_PATH"
+            keytool -list -keystore "$KEYSTORE_PATH" -storepass "$STORE_PASS" > /dev/null
+            # KEY_PASSWORD 用于解 alias 的私钥；未配置或与 keystore 不匹配时回退到 store 密码
+            KEYPASS_OK=0
+            for CAND in "$KEY_PASS" "$STORE_PASS"; do
+              [ -n "$CAND" ] || continue
+              if keytool -certreq -alias "$ALIAS" -keystore "$KEYSTORE_PATH" \
+                  -storepass "$STORE_PASS" -keypass "$CAND" > /dev/null 2>&1; then
+                KEY_PASS="$CAND"
+                KEYPASS_OK=1
+                break
+              fi
+            done
+            if [ "$KEYPASS_OK" != "1" ]; then
+              echo "::error::无法用 KEY_ALIAS / KEY_PASSWORD 解锁 keystore 中的私钥"
+              keytool -list -keystore "$KEYSTORE_PATH" -storepass "$STORE_PASS" | head -20
+              exit 1
+            fi
+            echo "组织签名密钥校验通过"
+            {
+              echo "KEYSTORE_FILE=$KEYSTORE_PATH"
+              echo "KEYSTORE_PASSWORD=$STORE_PASS"
+              echo "KEY_ALIAS=$ALIAS"
+              echo "KEY_PASSWORD=$KEY_PASS"
+            } >> "$GITHUB_ENV"
+          fi
+
+      - name: Resolve version
+        run: |
+          if [[ "${GITHUB_REF}" == refs/tags/v* ]]; then
+            VERSION="${GITHUB_REF#refs/tags/v}"
+          else
+            VERSION="$(sed -nE 's/^version:[[:space:]]*([0-9]+\.[0-9]+\.[0-9]+).*/\1/p' pubspec.yaml | head -n1)"
+          fi
+          [ -n "$VERSION" ] || VERSION="0.0.0"
+          echo "VERSION=$VERSION" >> "$GITHUB_ENV"
+
+      - name: Build release APK
+        if: startsWith(github.ref, 'refs/tags/') || github.ref == 'refs/heads/main' || github.ref == 'refs/heads/master'
+        run: |
+          flutter build apk --release \
+            --build-name="$VERSION" \
+            --build-number="${GITHUB_RUN_NUMBER}"
+
+      - name: Build debug APK
+        if: ${{ !startsWith(github.ref, 'refs/tags/') && github.ref != 'refs/heads/main' && github.ref != 'refs/heads/master' }}
+        run: flutter build apk --debug
+
+      - name: Collect artifacts
+        run: |
+          set -e
+          mkdir -p dist
+          if [ -f build/app/outputs/flutter-apk/app-release.apk ]; then
+            cp build/app/outputs/flutter-apk/app-release.apk "dist/Tingshu-${VERSION}.apk"
+          fi
+          if [ -f build/app/outputs/flutter-apk/app-debug.apk ]; then
+            cp build/app/outputs/flutter-apk/app-debug.apk "dist/Tingshu-${VERSION}-debug.apk"
+          fi
+          ls -lh dist
+
+      - name: Verify release signature
+        if: startsWith(github.ref, 'refs/tags/')
+        run: |
+          APK="dist/Tingshu-${VERSION}.apk"
+          SDK="${ANDROID_HOME:-$ANDROID_SDK_ROOT}"
+          APKSIGNER=$(find "$SDK/build-tools" -name apksigner -type f 2>/dev/null | sort -V | tail -n1)
+          [ -n "$APKSIGNER" ] || { echo "::error::apksigner not found"; exit 1; }
+          "$APKSIGNER" verify --print-certs "$APK" | head -8
+          if "$APKSIGNER" verify --print-certs "$APK" | grep -q "CN=Android Debug"; then
+            echo "::error::APK 仍是 debug 签名，组织签名密钥未生效"
+            exit 1
+          fi
+
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: Tingshu-APK-${{ env.VERSION }}
+          path: dist/*.apk
+          if-no-files-found: error
+          retention-days: 90
+
+      - name: Publish GitHub Release on tag
+        if: startsWith(github.ref, 'refs/tags/')
+        uses: softprops/action-gh-release@v2
+        with:
+          name: Tingshu ${{ github.ref_name }}
+          files: dist/Tingshu-${{ env.VERSION }}.apk
+          generate_release_notes: true
+          fail_on_unmatched_files: true

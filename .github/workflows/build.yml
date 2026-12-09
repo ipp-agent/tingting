@@ -1,4 +1,4 @@
-name: Build Flutter APK
+name: Build & Release
 
 on:
   push:
@@ -12,16 +12,42 @@ on:
 permissions:
   contents: write
 
+env:
+  # 项目 android/ 由 Flutter 3.0.x 模板生成（Gradle 7.4 / AGP 7.1.2 / Kotlin 1.6.10），
+  # pubspec 的 Dart 约束也是 >=2.17 <3.0，因此固定 Flutter 3.0.5。
+  FLUTTER_VERSION: '3.0.5'
+
 jobs:
-  build:
+  version:
+    name: Resolve version
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.v.outputs.version }}
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v4
+
+      - name: Resolve version
+        id: v
+        shell: bash
+        run: |
+          if [[ "${GITHUB_REF}" == refs/tags/v* ]]; then
+            VERSION="${GITHUB_REF#refs/tags/v}"
+          else
+            VERSION="$(sed -nE 's/^version:[[:space:]]*([0-9]+\.[0-9]+\.[0-9]+).*/\1/p' pubspec.yaml | head -n1)"
+          fi
+          [ -n "$VERSION" ] || VERSION="0.0.0"
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+
+  android:
+    name: Android APK
+    needs: version
     runs-on: ubuntu-latest
 
     steps:
       - name: Checkout source
         uses: actions/checkout@v4
 
-      # 本项目 android/ 由 Flutter 3.0.x 模板生成（Gradle 7.4 / AGP 7.1.2 / Kotlin 1.6.10），
-      # 对应 JDK 11；pubspec 的 Dart 约束也是 >=2.17 <3.0，因此固定 Flutter 3.0.5。
       - name: Set up JDK 11
         uses: actions/setup-java@v4
         with:
@@ -31,7 +57,7 @@ jobs:
       - name: Set up Flutter
         uses: subosito/flutter-action@v2
         with:
-          flutter-version: '3.0.5'
+          flutter-version: ${{ env.FLUTTER_VERSION }}
           channel: stable
           cache: true
 
@@ -103,21 +129,11 @@ jobs:
             } >> "$GITHUB_ENV"
           fi
 
-      - name: Resolve version
-        run: |
-          if [[ "${GITHUB_REF}" == refs/tags/v* ]]; then
-            VERSION="${GITHUB_REF#refs/tags/v}"
-          else
-            VERSION="$(sed -nE 's/^version:[[:space:]]*([0-9]+\.[0-9]+\.[0-9]+).*/\1/p' pubspec.yaml | head -n1)"
-          fi
-          [ -n "$VERSION" ] || VERSION="0.0.0"
-          echo "VERSION=$VERSION" >> "$GITHUB_ENV"
-
       - name: Build release APK
         if: startsWith(github.ref, 'refs/tags/') || github.ref == 'refs/heads/main' || github.ref == 'refs/heads/master'
         run: |
           flutter build apk --release \
-            --build-name="$VERSION" \
+            --build-name="${{ needs.version.outputs.version }}" \
             --build-number="${GITHUB_RUN_NUMBER}"
 
       - name: Build debug APK
@@ -129,17 +145,17 @@ jobs:
           set -e
           mkdir -p dist
           if [ -f build/app/outputs/flutter-apk/app-release.apk ]; then
-            cp build/app/outputs/flutter-apk/app-release.apk "dist/Tingshu-${VERSION}.apk"
+            cp build/app/outputs/flutter-apk/app-release.apk "dist/Tingshu-${{ needs.version.outputs.version }}.apk"
           fi
           if [ -f build/app/outputs/flutter-apk/app-debug.apk ]; then
-            cp build/app/outputs/flutter-apk/app-debug.apk "dist/Tingshu-${VERSION}-debug.apk"
+            cp build/app/outputs/flutter-apk/app-debug.apk "dist/Tingshu-${{ needs.version.outputs.version }}-debug.apk"
           fi
           ls -lh dist
 
       - name: Verify release signature
         if: startsWith(github.ref, 'refs/tags/')
         run: |
-          APK="dist/Tingshu-${VERSION}.apk"
+          APK="dist/Tingshu-${{ needs.version.outputs.version }}.apk"
           SDK="${ANDROID_HOME:-$ANDROID_SDK_ROOT}"
           APKSIGNER=$(find "$SDK/build-tools" -name apksigner -type f 2>/dev/null | sort -V | tail -n1)
           [ -n "$APKSIGNER" ] || { echo "::error::apksigner not found"; exit 1; }
@@ -152,16 +168,169 @@ jobs:
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
-          name: Tingshu-APK-${{ env.VERSION }}
+          name: android-apk
           path: dist/*.apk
           if-no-files-found: error
           retention-days: 90
 
-      - name: Publish GitHub Release on tag
-        if: startsWith(github.ref, 'refs/tags/')
+  web:
+    name: Web
+    needs: version
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v4
+
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          channel: stable
+          cache: true
+
+      - name: flutter pub get
+        run: flutter pub get
+
+      - name: Enable web support
+        run: flutter config --enable-web
+
+      - name: Build web
+        run: flutter build web --release
+
+      - name: Package web
+        run: |
+          set -e
+          mkdir -p dist
+          cd build/web
+          zip -r "../../dist/Tingshu-${{ needs.version.outputs.version }}-web.zip" .
+          cd ../..
+          ls -lh dist
+
+      - name: Upload web artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: web-build
+          path: dist/*.zip
+          if-no-files-found: error
+          retention-days: 90
+
+  linux:
+    name: Linux desktop
+    needs: version
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v4
+
+      - name: Install Linux desktop dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y clang cmake ninja-build pkg-config libgtk-3-dev \
+            liblzma-dev libblkid-dev libstdc++-12-dev
+
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          channel: stable
+          cache: true
+
+      - name: flutter pub get
+        run: flutter pub get
+
+      - name: Enable Linux desktop support
+        run: flutter config --enable-linux-desktop
+
+      - name: Build Linux
+        run: flutter build linux --release
+
+      - name: Package Linux
+        run: |
+          set -e
+          mkdir -p dist
+          BUNDLE=$(find build/linux -type d -name bundle | head -n1)
+          [ -n "$BUNDLE" ] || { echo "::error::Linux bundle not found"; exit 1; }
+          tar -czf "dist/Tingshu-${{ needs.version.outputs.version }}-linux-x64.tar.gz" \
+            -C "$(dirname "$BUNDLE")" "$(basename "$BUNDLE")"
+          ls -lh dist
+
+      - name: Upload Linux artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: linux-build
+          path: dist/*.tar.gz
+          if-no-files-found: error
+          retention-days: 90
+
+  windows:
+    name: Windows desktop
+    needs: version
+    if: github.event_name != 'pull_request'
+    runs-on: windows-latest
+
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v4
+
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          channel: stable
+          cache: true
+
+      - name: flutter pub get
+        run: flutter pub get
+
+      - name: Enable Windows desktop support
+        run: flutter config --enable-windows-desktop
+
+      - name: Build Windows
+        run: flutter build windows --release
+
+      - name: Package Windows
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path dist | Out-Null
+          $release = Get-ChildItem -Path build\windows -Recurse -Directory -Filter Release |
+            Select-Object -First 1
+          if (-not $release) { throw "Windows Release directory not found" }
+          Compress-Archive -Path (Join-Path $release.FullName '*') `
+            -DestinationPath "dist\Tingshu-${{ needs.version.outputs.version }}-windows-x64.zip"
+          Get-ChildItem dist
+
+      - name: Upload Windows artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: windows-build
+          path: dist/*.zip
+          if-no-files-found: error
+          retention-days: 90
+
+  release:
+    name: Publish GitHub Release
+    needs: [ android, web, linux, windows ]
+    if: startsWith(github.ref, 'refs/tags/')
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Download all build artifacts
+        uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+
+      - name: List release files
+        run: ls -lh dist
+
+      - name: Create GitHub Release
         uses: softprops/action-gh-release@v2
         with:
           name: Tingshu ${{ github.ref_name }}
-          files: dist/Tingshu-${{ env.VERSION }}.apk
+          files: dist/*
           generate_release_notes: true
           fail_on_unmatched_files: true

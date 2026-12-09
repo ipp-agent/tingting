@@ -2,7 +2,7 @@
 
 一个**插件化数据源**的听书 App。应用本身不内置任何内容,所有节目都通过可插拔的数据源加载——你想听什么,由你配置的数据源决定。
 
-技术栈:Flutter(Dart),支持 Android / iOS / Web / 桌面端。
+技术栈:Flutter(Dart),支持 Android / Web / 桌面端(Windows、Linux)。
 
 ## 数据源
 

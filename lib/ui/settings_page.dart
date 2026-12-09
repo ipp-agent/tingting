@@ -5,6 +5,9 @@ import '../sources/source.dart';
 import 'app_scope.dart';
 import 'book_detail_page.dart';
 import 'import_dialog.dart';
+import 'launch_utils.dart';
+import 'theme.dart';
+import 'widgets.dart';
 
 class SettingsPage extends StatefulWidget {
   const SettingsPage({Key? key}) : super(key: key);
@@ -49,19 +52,22 @@ class _SettingsPageState extends State<SettingsPage> {
   }
 
   void _toast(String message) {
-    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message)));
+    ScaffoldMessenger.of(context)
+        .showSnackBar(SnackBar(content: Text(message)));
   }
 
   Future<void> _import() async {
-    final app = AppScope.of(context);
-    final input = await showImportDialog(context);
+    final String? input = await showImportDialog(context);
     if (input == null || input.isEmpty) return;
     try {
-      final book = await app.importLink(input);
+      // ignore: use_build_context_synchronously
+      final book = await AppScope.of(context).importLink(input);
       if (book == null) {
+        // ignore: use_build_context_synchronously
         _toast('没有数据源能识别这个链接');
         return;
       }
+      if (!mounted) return;
       // ignore: use_build_context_synchronously
       await Navigator.push(
         context,
@@ -74,167 +80,301 @@ class _SettingsPageState extends State<SettingsPage> {
     }
   }
 
-  Widget _section(String title) => Padding(
-        padding: const EdgeInsets.fromLTRB(16, 20, 16, 8),
-        child: Text(
-          title,
-          style: Theme.of(context).textTheme.titleMedium,
-        ),
-      );
-
-  Widget _field(
-    String label,
-    TextEditingController controller, {
-    bool obscure = false,
-    String? helper,
-  }) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
-      child: TextField(
-        controller: controller,
-        obscureText: obscure,
-        decoration: InputDecoration(
-          labelText: label,
-          helperText: helper,
-          border: const OutlineInputBorder(),
-        ),
-      ),
-    );
-  }
-
   @override
   Widget build(BuildContext context) {
     final app = AppScope.of(context);
+    final ThemeData theme = Theme.of(context);
+    final ColorScheme scheme = theme.colorScheme;
+
     return Scaffold(
-      appBar: AppBar(
-        title: const Text('设置与数据源'),
-        actions: <Widget>[
-          IconButton(
-            icon: const Icon(Icons.add_link),
-            tooltip: '导入链接',
-            onPressed: _import,
-          ),
-        ],
-      ),
-      body: ListView(
-        children: <Widget>[
-          _section('已注册数据源'),
-          ...app.sources.map((ContentSource source) {
-            final enabled = app.settings.isEnabled(source.id);
-            return SwitchListTile(
-              value: enabled,
-              title: Text(source.name),
-              subtitle: Text(source.description),
-              secondary: Icon(
-                source.supportsImport
-                    ? Icons.link
-                    : (source.supportsSearch ? Icons.search : Icons.folder),
-              ),
-              onChanged: (bool value) =>
-                  app.settings.setSourceEnabled(source.id, value),
-            );
-          }),
-          _section('哔哩哔哩'),
-          _field(
-            'SESSDATA（可选）',
-            _bili,
-            obscure: true,
-            helper: '只用于读取你自己账号已有的清晰度；不绕过大会员限制。',
-          ),
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 16),
-            child: Align(
-              alignment: Alignment.centerRight,
-              child: TextButton(
-                onPressed: () async {
-                  await _settings.setBiliSessData(_bili.text);
-                  _toast('B 站设置已保存');
-                },
-                child: const Text('保存'),
+      body: SafeArea(
+        bottom: false,
+        child: ListView(
+          padding: const EdgeInsets.only(bottom: 32),
+          children: <Widget>[
+            PageHeader(
+              title: '设置',
+              subtitle: '外观、数据源与播放偏好',
+              action: TonalIconButton(
+                icon: Icons.add_link_rounded,
+                tooltip: '导入链接',
+                size: 48,
+                iconSize: 22,
+                onPressed: _import,
               ),
             ),
-          ),
-          _section('WebDAV / NAS'),
-          _field('WebDAV 地址', _webdavUrl, helper: '例如 https://nas.example.com/dav/'),
-          _field('用户名', _webdavUser),
-          _field('密码', _webdavPass, obscure: true),
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 16),
-            child: Align(
-              alignment: Alignment.centerRight,
-              child: TextButton(
-                onPressed: () async {
+            _section(
+              title: '外观',
+              subtitle: 'Material 3 配色随主题切换',
+              children: <Widget>[
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 4, 16, 16),
+                  child: Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: <Widget>[
+                      _themeChip('跟随系统', 'system'),
+                      _themeChip('浅色', 'light'),
+                      _themeChip('深色', 'dark'),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+            _section(
+              title: '已注册数据源',
+              subtitle: '关闭后不再参与发现、搜索与链接导入',
+              children: <Widget>[
+                for (int i = 0; i < app.sources.length; i++) ...<Widget>[
+                  if (i > 0)
+                    const Divider(height: 1, indent: 16, endIndent: 16),
+                  _sourceTile(app.sources[i]),
+                ],
+              ],
+            ),
+            _section(
+              title: '哔哩哔哩',
+              subtitle: '可选：仅用于读取你自己账号已有的清晰度',
+              children: <Widget>[
+                _field('SESSDATA', _bili, obscure: true),
+                _saveRow('保存', () async {
+                  await _settings.setBiliSessData(_bili.text);
+                  _toast('B 站设置已保存');
+                }),
+              ],
+            ),
+            _section(
+              title: 'WebDAV / NAS',
+              subtitle: '每个文件夹会被当作一本书',
+              children: <Widget>[
+                _field('地址', _webdavUrl, hint: 'https://nas.example.com/dav/'),
+                const SizedBox(height: 10),
+                _field('用户名', _webdavUser),
+                const SizedBox(height: 10),
+                _field('密码', _webdavPass, obscure: true),
+                _saveRow('保存', () async {
                   await _settings.setWebdav(
                     _webdavUrl.text,
                     _webdavUser.text,
                     _webdavPass.text,
                   );
                   _toast('WebDAV 设置已保存');
-                },
-                child: const Text('保存'),
-              ),
+                }),
+              ],
             ),
-          ),
-          _section('本地音频目录'),
-          _field(
-            '目录路径',
-            _localPath,
-            helper: '桌面端填写绝对路径；手机端受系统权限限制。',
-          ),
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 16),
-            child: Align(
-              alignment: Alignment.centerRight,
-              child: TextButton(
-                onPressed: () async {
+            _section(
+              title: '本地音频目录',
+              subtitle: '桌面端填写绝对路径；手机端受系统权限限制',
+              children: <Widget>[
+                _field('目录路径', _localPath),
+                _saveRow('保存', () async {
                   await _settings.setLocalPath(_localPath.text);
                   _toast('本地目录已保存');
-                },
-                child: const Text('保存'),
+                }),
+              ],
+            ),
+            _section(
+              title: '自定义 RSS 订阅',
+              subtitle: '公开音频 RSS，例如 .xml / .rss',
+              children: <Widget>[
+                if (_settings.customFeeds.isEmpty)
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+                    child: Text(
+                      '还没有添加订阅。',
+                      style: theme.textTheme.bodySmall!.copyWith(
+                        color: scheme.onSurfaceVariant,
+                      ),
+                    ),
+                  ),
+                for (final String feed in _settings.customFeeds)
+                  ListTile(
+                    leading: Icon(
+                      Icons.rss_feed_rounded,
+                      size: 20,
+                      color: scheme.onSurfaceVariant,
+                    ),
+                    title: Text(
+                      feed,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: theme.textTheme.bodyMedium,
+                    ),
+                    trailing: IconButton(
+                      icon: const Icon(Icons.delete_outline_rounded),
+                      tooltip: '删除',
+                      onPressed: () => _settings.removeCustomFeed(feed),
+                    ),
+                  ),
+                if (_settings.customFeeds.isNotEmpty)
+                  const Divider(height: 1, indent: 16, endIndent: 16),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+                  child: Row(
+                    children: <Widget>[
+                      Expanded(child: _field('RSS 地址', _newFeed, dense: true)),
+                      const SizedBox(width: 10),
+                      TonalButton(
+                        label: '添加',
+                        onPressed: () async {
+                          if (_newFeed.text.trim().isEmpty) return;
+                          await _settings.addCustomFeed(_newFeed.text);
+                          _newFeed.clear();
+                          _toast('RSS 已添加');
+                        },
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+            _section(
+              title: '关于',
+              subtitle: '拾音听书 v1.0.0 · Flutter + Material 3',
+              children: <Widget>[
+                ListTile(
+                  leading: Icon(
+                    Icons.code_rounded,
+                    size: 20,
+                    color: scheme.onSurfaceVariant,
+                  ),
+                  title: Text('GitHub 仓库', style: theme.textTheme.bodyMedium),
+                  subtitle: Text(
+                    'github.com/ipp-agent/tingting',
+                    style: theme.textTheme.bodySmall!.copyWith(
+                      color: scheme.onSurfaceVariant,
+                    ),
+                  ),
+                  trailing: const Icon(Icons.open_in_new_rounded, size: 18),
+                  onTap: () => launchExternal(
+                    context,
+                    'https://github.com/ipp-agent/tingting',
+                  ),
+                ),
+                const Divider(height: 1, indent: 16, endIndent: 16),
+                Padding(
+                  padding: const EdgeInsets.all(16),
+                  child: Text(
+                    '本应用不内置任何音频内容，只负责播放与数据源管理。'
+                    '请只接入你有权访问的内容，并遵守各站点的服务条款。'
+                    '红果数据源不解密、不绕过 VIP / DRM。',
+                    style: theme.textTheme.bodySmall!.copyWith(
+                      color: scheme.onSurfaceVariant,
+                      height: 1.7,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _section({
+    required String title,
+    required String subtitle,
+    required List<Widget> children,
+  }) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: <Widget>[
+        SectionHeader(title: title, subtitle: subtitle),
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: AppTheme.gutter),
+          child: Card(
+            child: Padding(
+              padding: const EdgeInsets.symmetric(vertical: 4),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: children,
               ),
             ),
           ),
-          _section('自定义 RSS 订阅'),
-          ..._settings.customFeeds.map((String feed) {
-            return ListTile(
-              title: Text(
-                feed,
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
-              ),
-              trailing: IconButton(
-                icon: const Icon(Icons.delete_outline),
-                onPressed: () => _settings.removeCustomFeed(feed),
-              ),
-            );
-          }),
-          _field('RSS 地址', _newFeed, helper: '公开音频 RSS，例如 .xml / .rss'),
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 16),
-            child: Align(
-              alignment: Alignment.centerRight,
-              child: TextButton(
-                onPressed: () async {
-                  await _settings.addCustomFeed(_newFeed.text);
-                  _newFeed.clear();
-                  _toast('RSS 已添加');
-                },
-                child: const Text('添加'),
-              ),
-            ),
-          ),
-          _section('说明'),
-          const Padding(
-            padding: EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-            child: Text(
-              '本应用不内置任何音频内容，只负责播放与数据源管理。'
-              '请只接入你有权访问的内容，并遵守各站点的服务条款。'
-              '红果数据源不解密、不绕过 VIP / DRM。',
-              style: TextStyle(color: Colors.grey),
-            ),
-          ),
-          const SizedBox(height: 32),
-        ],
+        ),
+      ],
+    );
+  }
+
+  Widget _sourceTile(ContentSource source) {
+    final app = AppScope.of(context);
+    final ThemeData theme = Theme.of(context);
+    final ColorScheme scheme = theme.colorScheme;
+    final bool enabled = app.settings.isEnabled(source.id);
+    return SwitchListTile(
+      value: enabled,
+      onChanged: (bool value) =>
+          app.settings.setSourceEnabled(source.id, value),
+      title: Text(source.name, style: theme.textTheme.titleSmall),
+      subtitle: Text(
+        source.description,
+        style: theme.textTheme.bodySmall!.copyWith(
+          color: scheme.onSurfaceVariant,
+        ),
+      ),
+      secondary: Container(
+        width: 38,
+        height: 38,
+        decoration: BoxDecoration(
+          color:
+              enabled ? scheme.primaryContainer : AppTheme.containerOf(scheme),
+          borderRadius: BorderRadius.circular(AppTheme.rSm),
+        ),
+        child: Icon(
+          source.supportsImport
+              ? Icons.link_rounded
+              : (source.supportsSearch
+                  ? Icons.search_rounded
+                  : Icons.folder_outlined),
+          size: 18,
+          color: enabled ? scheme.onPrimaryContainer : scheme.onSurfaceVariant,
+        ),
+      ),
+      contentPadding: const EdgeInsets.fromLTRB(16, 4, 12, 4),
+    );
+  }
+
+  Widget _themeChip(String label, String value) {
+    return ChoicePill(
+      label: label,
+      selected: _settings.themeMode == value,
+      onTap: () => _settings.setThemeMode(value),
+    );
+  }
+
+  Widget _field(
+    String label,
+    TextEditingController controller, {
+    bool obscure = false,
+    String? hint,
+    bool dense = false,
+  }) {
+    return TextField(
+      controller: controller,
+      obscureText: obscure,
+      style: Theme.of(context).textTheme.bodyMedium,
+      decoration: InputDecoration(
+        labelText: label,
+        hintText: hint,
+        isDense: dense,
+        contentPadding: EdgeInsets.symmetric(
+          horizontal: 14,
+          vertical: dense ? 12 : 16,
+        ),
+      ),
+    );
+  }
+
+  Widget _saveRow(String label, Future<void> Function() onSave) {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
+      child: Align(
+        alignment: Alignment.centerRight,
+        child: TonalButton(
+          onPressed: onSave,
+          label: label,
+        ),
       ),
     );
   }

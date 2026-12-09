@@ -7,17 +7,77 @@ import 'http_client.dart';
 /// B 站 WBI 签名。只调用公开接口，不做登录态破解。
 class WbiSigner {
   WbiSigner({AppHttpClient? httpClient, DateTime Function()? now})
-      : _http = httpClient ?? AppHttpClient(),
-        _now = now ?? DateTime.now;
+    : _http = httpClient ?? AppHttpClient(),
+      _now = now ?? DateTime.now;
 
   final AppHttpClient _http;
   final DateTime Function() _now;
 
   static const List<int> mixinKeyEncTab = <int>[
-    46, 47, 18, 2, 53, 8, 23, 32, 15, 50, 10, 31, 58, 3, 45, 35,
-    27, 43, 5, 49, 33, 9, 42, 19, 29, 28, 14, 39, 12, 38, 41, 13,
-    37, 48, 7, 16, 24, 55, 40, 61, 26, 17, 0, 1, 60, 51, 30, 4,
-    22, 25, 54, 21, 56, 59, 6, 63, 57, 62, 11, 36, 20, 34, 44, 52,
+    46,
+    47,
+    18,
+    2,
+    53,
+    8,
+    23,
+    32,
+    15,
+    50,
+    10,
+    31,
+    58,
+    3,
+    45,
+    35,
+    27,
+    43,
+    5,
+    49,
+    33,
+    9,
+    42,
+    19,
+    29,
+    28,
+    14,
+    39,
+    12,
+    38,
+    41,
+    13,
+    37,
+    48,
+    7,
+    16,
+    24,
+    55,
+    40,
+    61,
+    26,
+    17,
+    0,
+    1,
+    60,
+    51,
+    30,
+    4,
+    22,
+    25,
+    54,
+    21,
+    56,
+    59,
+    6,
+    63,
+    57,
+    62,
+    11,
+    36,
+    20,
+    34,
+    44,
+    52,
   ];
 
   String? _imgKey;
@@ -105,8 +165,10 @@ class WbiSigner {
   ) async {
     final signed = await sign(params);
     final query = signed.entries
-        .map((MapEntry<String, String> e) =>
-            '${encodeValue(e.key)}=${encodeValue(e.value)}')
+        .map(
+          (MapEntry<String, String> e) =>
+              '${encodeValue(e.key)}=${encodeValue(e.value)}',
+        )
         .join('&');
     return Uri.parse('https://$host$path?$query');
   }

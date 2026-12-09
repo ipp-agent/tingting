@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../models.dart';
 import '../services/app_controller.dart';
@@ -10,11 +10,11 @@ import 'theme.dart';
 import 'widgets.dart';
 
 class LibraryPage extends StatelessWidget {
-  const LibraryPage({Key? key}) : super(key: key);
+  const LibraryPage({super.key});
 
   Future<void> _open(BuildContext context, Book book) async {
     final detailed = await AppScope.of(context).openBook(book);
-    // ignore: use_build_context_synchronously
+    if (!context.mounted) return;
     await Navigator.push(
       context,
       MaterialPageRoute<void>(
@@ -151,24 +151,8 @@ class LibraryPage extends StatelessWidget {
     );
   }
 
-  double? _progressOf(LibraryEntry entry) {
-    for (final Chapter chapter in entry.book.chapters) {
-      if (chapter.id == entry.chapterId) {
-        final Duration? total = chapter.duration;
-        if (total == null || total.inSeconds == 0) return null;
-        return entry.position.inSeconds / total.inSeconds;
-      }
-    }
-    final Duration? first =
-        entry.book.chapters.isEmpty ? null : entry.book.chapters.first.duration;
-    if (first == null || first.inSeconds == 0) return null;
-    return entry.position.inSeconds / first.inSeconds;
-  }
+  /// 进度直接读记录里的时长，不再遍历（可能已被剥离的）章节目录。
+  double? _progressOf(LibraryEntry entry) => entry.progress;
 
-  String _chapterTitle(LibraryEntry entry) {
-    for (final Chapter chapter in entry.book.chapters) {
-      if (chapter.id == entry.chapterId) return chapter.title;
-    }
-    return '';
-  }
+  String _chapterTitle(LibraryEntry entry) => entry.chapterTitle;
 }

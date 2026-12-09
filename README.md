@@ -2,7 +2,7 @@
 
 一个**插件化数据源**的听书 App。应用本身不内置任何内容,所有节目都通过可插拔的数据源加载——你想听什么,由你配置的数据源决定。
 
-技术栈:Flutter(Dart),目前仅支持 Android。
+技术栈:Flutter 3.50 / Dart 3.14,界面使用官方 `material_ui` 包,目前仅支持 Android。
 
 ## 数据源
 
@@ -27,14 +27,17 @@
 
 ## 功能
 
-- 多源聚合搜索与发现
+- 多源聚合搜索与发现(同一本书跨源去重,按标题相关度排序,失败源可单独重试)
 - 书籍详情与章节目录
 - 在线播放、倍速、定时关闭
-- 书签式进度续播
+- **后台播放**:通知栏 / 锁屏播放控制(基于 `just_audio_background` + `audio_service`)
+- **自动连播**:一集播完自动进入同书下一集,可在设置里关闭
+- **语速记忆**:重启后沿用上次的倍速
+- 书签式进度续播(进度落盘节流,书内章节目录不进历史记录)
 - 收藏书架与最近播放
 - 数据源开关
-- 链接导入(分享链接 / RSS / WebDAV / 喜马拉雅专辑)
-- 播客与 RSS 配置
+- 链接导入(分享链接 / RSS / WebDAV / 喜马拉雅专辑;可从「分享文案」里自动抽取链接)
+- 播客与 RSS 配置(兼容 RSS 2.0 / Atom,支持 GBK / GB2312 编码)
 - 发现页按分类浏览(有声小说 / 相声评书 / 历史 / 人文等)
 
 ## 界面
@@ -49,7 +52,7 @@ flutter run -t lib/demo/main.dart
 
 ## 运行
 
-需要 Flutter SDK(3.x):
+需要 Flutter SDK ≥ 3.50(Dart ≥ 3.14):
 
 ```bash
 flutter pub get
@@ -69,9 +72,22 @@ flutter build apk --release
 ## 验证
 
 - `flutter analyze`:No issues found
-- `flutter test`:10 个用例(红果链接×2、WBI 签名、喜马拉雅搜索/目录、酷我搜索、蜻蜓FM/猫耳FM/LibriVox/网易云电台解析;新增 4 个源的解析逻辑已用等价用例跑通)
+- `flutter test`:32 个用例全部通过
+  - `test/widget_test.dart`:10 个数据源解析用例(红果链接×2、WBI 签名、喜马拉雅搜索/目录、酷我搜索、蜻蜓FM/猫耳FM/LibriVox/网易云电台)
+  - `test/core_logic_test.dart`:11 个回归用例(链接抽取、自然排序、HTML 实体、GBK/GB2312 字符集探测、历史记录落盘与旧格式兼容)
+  - `test/design_preview_test.dart`:11 个界面截图/渲染用例
 - 端到端真实接口:`flutter test tools/e2e_check.dart`(需网络,故放在 tools 下不进默认测试套件)— 喜马拉雅/酷我/蜻蜓FM/猫耳FM/LibriVox/网易云电台均已验证
-- `flutter build bundle --debug --target-platform android-arm64`:成功
+- CI 在每次 push / PR 上跑 analyze + test + `flutter build apk --release`,产物作为 artifact 上传;打 `v*` 标签时发布带签名的 Release APK
+
+## 1.1.0 更新(2026-12)
+
+- **工具链升级**:Flutter 3.0.5 → 3.50.2,Android 构建脚本迁移到 Gradle Kotlin DSL(AGP 9.3.1 / Gradle 9.5 / JDK 21),`material.dart` 迁移到官方 `material_ui` 包,依赖全部升到 Flutter 3.50 兼容版本
+- **播放体验**:后台播放通知栏/锁屏控制;自动连播下一集(可关);重启后恢复上次语速;播放按钮显示缓冲状态
+- **进度续播**:历史记录只存章节 id/标题/时长,不再每次写盘都序列化整份章节目录;落盘 10s 节流、UI 通知 2s 节流;兼容 1.0.x 旧数据
+- **搜索/发现**:聚合结果按 book.id 跨源去重并按标题相关度排序;单源失败不再整页报错,页面提示失败源并支持重试
+- **中文 RSS 乱码修复**:按 BOM → Content-Type → XML/meta 声明探测字符集,GBK/GB2312 订阅源不再乱码
+- **数据源健壮性**:播客/自定义 RSS 单 feed 失败跳过;分享文案自动抽链接;b23.tv 短链解析;B 站单 P cid 类型修复、播放请求不再携带 SESSDATA;WebDAV 文件路径与同名目录修复;天然排序(第2集在第10集前);Atom feed 支持;本地目录遍历容错
+- **收藏按钮刷新修复**:暂停时在播放页点收藏,心形会立即更新
 
 ## 新增数据源的实验结果(2026-12 实测)
 

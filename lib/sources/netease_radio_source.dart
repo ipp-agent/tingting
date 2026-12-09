@@ -9,7 +9,7 @@ import 'source.dart';
 /// 分集列表接口需要私有加密，故目录暂不展开，播放跳网易云官方页。
 class NeteaseRadioSource extends ContentSource {
   NeteaseRadioSource({AppHttpClient? httpClient})
-      : _http = httpClient ?? AppHttpClient();
+    : _http = httpClient ?? AppHttpClient();
 
   final AppHttpClient _http;
 
@@ -33,12 +33,12 @@ class NeteaseRadioSource extends ContentSource {
 
   @override
   List<String> get categories => const <String>[
-        '有声书',
-        '相声评书',
-        '播客',
-        '人文',
-        '历史',
-      ];
+    '有声书',
+    '相声评书',
+    '播客',
+    '人文',
+    '历史',
+  ];
 
   @override
   Future<List<Book>> search(String keyword, {int page = 1}) async {

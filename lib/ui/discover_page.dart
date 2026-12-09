@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../models.dart';
 import '../services/app_controller.dart';
@@ -12,7 +12,7 @@ import 'theme.dart';
 import 'widgets.dart';
 
 class DiscoverPage extends StatefulWidget {
-  const DiscoverPage({Key? key}) : super(key: key);
+  const DiscoverPage({super.key});
 
   @override
   State<DiscoverPage> createState() => _DiscoverPageState();
@@ -22,6 +22,7 @@ class _DiscoverPageState extends State<DiscoverPage> {
   String? _sourceId;
   String _category = '';
   List<Book> _books = <Book>[];
+  List<String> _failedSources = <String>[];
   bool _loading = false;
   String? _error;
 
@@ -38,12 +39,19 @@ class _DiscoverPageState extends State<DiscoverPage> {
     });
     try {
       final AppController app = AppScope.of(context);
-      final List<Book> books = await app.catalog(
+      final SourceQueryResult result = await app.catalog(
         sourceId: _sourceId,
         category: _category,
       );
       if (!mounted) return;
-      setState(() => _books = books);
+      setState(() {
+        _books = result.books;
+        _failedSources = result.failedSources;
+        // 全部源都挂了才展示整页错误；部分失败时保留能拿到的内容。
+        _error = result.books.isEmpty && result.hasFailures
+            ? '${result.failedSources.join('、')} 暂时不可用，下拉刷新重试'
+            : null;
+      });
     } catch (error) {
       if (!mounted) return;
       setState(() => _error = error.toString());
@@ -83,24 +91,26 @@ class _DiscoverPageState extends State<DiscoverPage> {
   }
 
   void _snack(String message) {
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text(message)),
-    );
+    ScaffoldMessenger.of(context)
+        .showSnackBar(SnackBar(content: Text(message)));
   }
 
   @override
   Widget build(BuildContext context) {
     final AppController app = AppScope.of(context);
     final List<ContentSource> sources = app.sources
-        .where((ContentSource source) =>
-            app.settings.isEnabled(source.id) && source.supportsCatalog)
+        .where(
+          (ContentSource source) =>
+              app.settings.isEnabled(source.id) && source.supportsCatalog,
+        )
         .toList();
-    final ContentSource? selected =
-        _sourceId == null ? null : app.sourceOf(_sourceId!);
+    final ContentSource? selected = _sourceId == null
+        ? null
+        : app.sourceOf(_sourceId!);
     final List<String> categories =
         selected != null && selected.categories.isNotEmpty
-            ? selected.categories
-            : const <String>['有声小说', '评书', '相声', '播客'];
+        ? selected.categories
+        : const <String>['有声小说', '评书', '相声', '播客'];
 
     return Scaffold(
       body: SafeArea(
@@ -178,8 +188,10 @@ class _DiscoverPageState extends State<DiscoverPage> {
                         ? 0
                         : categories.indexOf(_category) + 1,
                     onChanged: (int index) {
-                      setState(() =>
-                          _category = index == 0 ? '' : categories[index - 1]);
+                      setState(
+                        () =>
+                            _category = index == 0 ? '' : categories[index - 1],
+                      );
                       _load();
                     },
                   ),
@@ -187,7 +199,8 @@ class _DiscoverPageState extends State<DiscoverPage> {
               ),
               if (app.library.history.isNotEmpty)
                 SliverToBoxAdapter(
-                    child: _continueCard(app.library.history.first)),
+                  child: _continueCard(app.library.history.first),
+                ),
               SliverToBoxAdapter(
                 child: SectionHeader(
                   title: _category.isEmpty ? '为你推荐' : _category,
@@ -256,6 +269,18 @@ class _DiscoverPageState extends State<DiscoverPage> {
         MediaQuery.of(context).size.width - AppTheme.gutter * 2;
 
     return <Widget>[
+      if (_failedSources.isNotEmpty)
+        SliverToBoxAdapter(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(
+              AppTheme.gutter,
+              0,
+              AppTheme.gutter,
+              12,
+            ),
+            child: _partialFailureNotice(),
+          ),
+        ),
       SliverPadding(
         padding: const EdgeInsets.fromLTRB(
           AppTheme.gutter,
@@ -265,39 +290,59 @@ class _DiscoverPageState extends State<DiscoverPage> {
         ),
         sliver: SliverGrid(
           gridDelegate: BookGridMetrics.delegate(available),
-          delegate: SliverChildBuilderDelegate(
-            (BuildContext context, int index) {
-              final Book book = _books[index];
-              return BookCard(
-                book: book,
-                sourceLabel: app.sourceOf(book.sourceId)?.name ?? book.sourceId,
-                onTap: () => _openBook(book),
-              );
-            },
-            childCount: _books.length,
-          ),
+          delegate: SliverChildBuilderDelegate((
+            BuildContext context,
+            int index,
+          ) {
+            final Book book = _books[index];
+            return BookCard(
+              book: book,
+              sourceLabel: app.sourceOf(book.sourceId)?.name ?? book.sourceId,
+              onTap: () => _openBook(book),
+            );
+          }, childCount: _books.length),
         ),
       ),
     ];
+  }
+
+  Widget _partialFailureNotice() {
+    final ThemeData theme = Theme.of(context);
+    final ColorScheme scheme = theme.colorScheme;
+    return Container(
+      padding: const EdgeInsets.fromLTRB(14, 10, 8, 10),
+      decoration: BoxDecoration(
+        color: scheme.errorContainer.withValues(alpha: 0.55),
+        borderRadius: BorderRadius.circular(AppTheme.rMd),
+      ),
+      child: Row(
+        children: <Widget>[
+          Icon(
+            Icons.cloud_off_rounded,
+            size: 18,
+            color: scheme.onErrorContainer,
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Text(
+              '${_failedSources.join('、')} 暂时不可用，其余源的内容已显示',
+              style: theme.textTheme.bodySmall!.copyWith(
+                color: scheme.onErrorContainer,
+              ),
+            ),
+          ),
+          TextButton(onPressed: _load, child: const Text('刷新')),
+        ],
+      ),
+    );
   }
 
   Widget _continueCard(LibraryEntry entry) {
     final ThemeData theme = Theme.of(context);
     final ColorScheme scheme = theme.colorScheme;
     final Book book = entry.book;
-    String chapterTitle = '';
-    for (final Chapter chapter in book.chapters) {
-      if (chapter.id == entry.chapterId) {
-        chapterTitle = chapter.title;
-        break;
-      }
-    }
-    final Duration total = book.chapters.isEmpty
-        ? Duration.zero
-        : (book.chapters.first.duration ?? Duration.zero);
-    final double progress = total.inSeconds == 0
-        ? 0
-        : (entry.position.inSeconds / total.inSeconds).clamp(0.0, 1.0);
+    final String chapterTitle = entry.chapterTitle;
+    final double progress = entry.progress ?? 0;
 
     return Padding(
       padding: const EdgeInsets.fromLTRB(

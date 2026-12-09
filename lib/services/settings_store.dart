@@ -21,6 +21,7 @@ class SettingsStore extends ChangeNotifier {
   static const String _kDisabledSources = 'disabled_sources';
   static const String _kSpeed = 'playback_speed';
   static const String _kThemeMode = 'theme_mode';
+  static const String _kAutoPlayNext = 'auto_play_next';
 
   late String biliSessData;
   late List<String> customFeeds;
@@ -34,6 +35,9 @@ class SettingsStore extends ChangeNotifier {
   /// 'system' / 'light' / 'dark'，对应 MD3 的三种配色模式。
   late String themeMode;
 
+  /// 一集播完后自动播放下一集。
+  late bool autoPlayNext;
+
   void _load() {
     biliSessData = _prefs.getString(_kBiliCookie) ?? '';
     customFeeds = _decodeList(_prefs.getString(_kCustomFeeds));
@@ -44,6 +48,7 @@ class SettingsStore extends ChangeNotifier {
     disabledSources = _decodeList(_prefs.getString(_kDisabledSources));
     speed = _prefs.getDouble(_kSpeed) ?? 1.0;
     themeMode = _prefs.getString(_kThemeMode) ?? 'system';
+    autoPlayNext = _prefs.getBool(_kAutoPlayNext) ?? true;
   }
 
   static List<String> _decodeList(String? value) {
@@ -57,13 +62,13 @@ class SettingsStore extends ChangeNotifier {
   }
 
   SourceContext get context => SourceContext(
-        biliSessData: biliSessData,
-        customFeeds: List<String>.from(customFeeds),
-        webdavUrl: webdavUrl,
-        webdavUser: webdavUser,
-        webdavPassword: webdavPassword,
-        localPath: localPath,
-      );
+    biliSessData: biliSessData,
+    customFeeds: List<String>.from(customFeeds),
+    webdavUrl: webdavUrl,
+    webdavUser: webdavUser,
+    webdavPassword: webdavPassword,
+    localPath: localPath,
+  );
 
   bool isEnabled(String sourceId) => !disabledSources.contains(sourceId);
 
@@ -85,11 +90,7 @@ class SettingsStore extends ChangeNotifier {
     notifyListeners();
   }
 
-  Future<void> setWebdav(
-    String url,
-    String user,
-    String password,
-  ) async {
+  Future<void> setWebdav(String url, String user, String password) async {
     webdavUrl = url.trim();
     webdavUser = user.trim();
     webdavPassword = password;
@@ -115,6 +116,13 @@ class SettingsStore extends ChangeNotifier {
     if (themeMode == value) return;
     themeMode = value;
     await _prefs.setString(_kThemeMode, value);
+    notifyListeners();
+  }
+
+  Future<void> setAutoPlayNext(bool value) async {
+    if (autoPlayNext == value) return;
+    autoPlayNext = value;
+    await _prefs.setBool(_kAutoPlayNext, value);
     notifyListeners();
   }
 

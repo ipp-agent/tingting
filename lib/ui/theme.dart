@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 /// 拾音听书 · Material Design 3 设计系统。
 ///
@@ -37,13 +37,13 @@ class AppTheme {
     // 让中性色更“绿一点”，贴近品牌调性。
     final ColorScheme scheme = base.copyWith(
       surface: Color.alphaBlend(
-        seed.withOpacity(isDark ? 0.05 : 0.03),
+        seed.withValues(alpha: isDark ? 0.05 : 0.03),
         base.surface,
       ),
     );
 
-    final TextTheme textTheme =
-        _textTheme(scheme).apply(fontFamily: fontFamily);
+    final TextTheme textTheme = _textTheme(scheme)
+        .apply(fontFamily: fontFamily);
     final Color containerLow = containerLowOf(scheme);
     final Color container = containerOf(scheme);
     final Color containerHigh = containerHighOf(scheme);
@@ -71,26 +71,24 @@ class AppTheme {
         elevation: 0,
         indicatorColor: scheme.secondaryContainer,
         labelBehavior: NavigationDestinationLabelBehavior.alwaysShow,
-        labelTextStyle: MaterialStateProperty.resolveWith<TextStyle>(
-          (Set<MaterialState> states) => states.contains(MaterialState.selected)
+        labelTextStyle: WidgetStateProperty.resolveWith<TextStyle>(
+          (Set<WidgetState> states) => states.contains(WidgetState.selected)
               ? textTheme.labelMedium!.copyWith(
                   color: scheme.onSurface,
                   fontWeight: FontWeight.w600,
                 )
-              : textTheme.labelMedium!.copyWith(
-                  color: scheme.onSurfaceVariant,
-                ),
+              : textTheme.labelMedium!.copyWith(color: scheme.onSurfaceVariant),
         ),
-        iconTheme: MaterialStateProperty.resolveWith<IconThemeData>(
-          (Set<MaterialState> states) => IconThemeData(
+        iconTheme: WidgetStateProperty.resolveWith<IconThemeData>(
+          (Set<WidgetState> states) => IconThemeData(
             size: 24,
-            color: states.contains(MaterialState.selected)
+            color: states.contains(WidgetState.selected)
                 ? scheme.onSecondaryContainer
                 : scheme.onSurfaceVariant,
           ),
         ),
       ),
-      cardTheme: CardTheme(
+      cardTheme: CardThemeData(
         color: containerLow,
         shadowColor: Colors.transparent,
         elevation: 0,
@@ -98,7 +96,7 @@ class AppTheme {
         clipBehavior: Clip.antiAlias,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(rLg),
-          side: BorderSide(color: scheme.outlineVariant.withOpacity(0.5)),
+          side: BorderSide(color: scheme.outlineVariant.withValues(alpha: 0.5)),
         ),
       ),
       chipTheme: ChipThemeData(
@@ -173,26 +171,26 @@ class AppTheme {
       sliderTheme: SliderThemeData(
         trackHeight: 4,
         activeTrackColor: scheme.primary,
-        inactiveTrackColor: scheme.surfaceVariant,
+        inactiveTrackColor: scheme.surfaceContainerHighest,
         thumbColor: scheme.primary,
-        overlayColor: scheme.primary.withOpacity(0.12),
+        overlayColor: scheme.primary.withValues(alpha: 0.12),
         thumbShape: const RoundSliderThumbShape(enabledThumbRadius: 7),
         overlayShape: const RoundSliderOverlayShape(overlayRadius: 18),
       ),
       switchTheme: SwitchThemeData(
-        thumbColor: MaterialStateProperty.resolveWith<Color>(
-          (Set<MaterialState> states) => states.contains(MaterialState.selected)
+        thumbColor: WidgetStateProperty.resolveWith<Color>(
+          (Set<WidgetState> states) => states.contains(WidgetState.selected)
               ? scheme.onPrimary
               : scheme.outline,
         ),
-        trackColor: MaterialStateProperty.resolveWith<Color>(
-          (Set<MaterialState> states) => states.contains(MaterialState.selected)
+        trackColor: WidgetStateProperty.resolveWith<Color>(
+          (Set<WidgetState> states) => states.contains(WidgetState.selected)
               ? scheme.primary
-              : scheme.surfaceVariant,
+              : scheme.surfaceContainerHighest,
         ),
       ),
       dividerTheme: DividerThemeData(
-        color: scheme.outlineVariant.withOpacity(0.6),
+        color: scheme.outlineVariant.withValues(alpha: 0.6),
         thickness: 1,
         space: 1,
       ),
@@ -202,7 +200,7 @@ class AppTheme {
         contentPadding: const EdgeInsets.symmetric(horizontal: 16),
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(rMd)),
       ),
-      tabBarTheme: TabBarTheme(
+      tabBarTheme: TabBarThemeData(
         labelColor: scheme.primary,
         unselectedLabelColor: scheme.onSurfaceVariant,
         indicator: UnderlineTabIndicator(
@@ -213,7 +211,7 @@ class AppTheme {
         unselectedLabelStyle: textTheme.titleSmall,
         labelPadding: const EdgeInsets.symmetric(horizontal: 12),
       ),
-      dialogTheme: DialogTheme(
+      dialogTheme: DialogThemeData(
         backgroundColor: containerHigh,
         elevation: 0,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(rXl)),
@@ -240,29 +238,36 @@ class AppTheme {
       ),
       progressIndicatorTheme: ProgressIndicatorThemeData(
         color: scheme.primary,
-        linearTrackColor: scheme.surfaceVariant,
-        circularTrackColor: scheme.surfaceVariant,
+        linearTrackColor: scheme.surfaceContainerHighest,
+        circularTrackColor: scheme.surfaceContainerHighest,
       ),
       tooltipTheme: TooltipThemeData(
         decoration: BoxDecoration(
           color: scheme.inverseSurface,
           borderRadius: BorderRadius.circular(rXs),
         ),
-        textStyle:
-            textTheme.bodySmall!.copyWith(color: scheme.onInverseSurface),
+        textStyle: textTheme.bodySmall!.copyWith(
+          color: scheme.onInverseSurface,
+        ),
       ),
     );
   }
 
   /// MD3 的 surface container 层级：用 surfaceTint 叠加出 3 个中性层。
-  static Color containerLowOf(ColorScheme scheme) =>
-      Color.alphaBlend(scheme.surfaceTint.withOpacity(0.05), scheme.surface);
+  static Color containerLowOf(ColorScheme scheme) => Color.alphaBlend(
+    scheme.surfaceTint.withValues(alpha: 0.05),
+    scheme.surface,
+  );
 
-  static Color containerOf(ColorScheme scheme) =>
-      Color.alphaBlend(scheme.surfaceTint.withOpacity(0.09), scheme.surface);
+  static Color containerOf(ColorScheme scheme) => Color.alphaBlend(
+    scheme.surfaceTint.withValues(alpha: 0.09),
+    scheme.surface,
+  );
 
-  static Color containerHighOf(ColorScheme scheme) =>
-      Color.alphaBlend(scheme.surfaceTint.withOpacity(0.13), scheme.surface);
+  static Color containerHighOf(ColorScheme scheme) => Color.alphaBlend(
+    scheme.surfaceTint.withValues(alpha: 0.13),
+    scheme.surface,
+  );
 
   /// 以正文可读性为优先的 MD3 字阶，针对中文做了行高与字距微调。
   static TextTheme _textTheme(ColorScheme scheme) {
@@ -357,10 +362,7 @@ class AppTheme {
         fontWeight: FontWeight.w500,
         letterSpacing: 0,
       ),
-    ).apply(
-      bodyColor: scheme.onSurface,
-      displayColor: scheme.onSurface,
-    );
+    ).apply(bodyColor: scheme.onSurface, displayColor: scheme.onSurface);
   }
 }
 
@@ -369,5 +371,5 @@ class AppTheme {
 /// 用于分隔线与卡片描边，保证在所有页面里取到的是同一个值。
 extension Md3ColorScheme on ColorScheme {
   Color get outlineVariant =>
-      Color.alphaBlend(outline.withOpacity(0.42), surface);
+      Color.alphaBlend(outline.withValues(alpha: 0.42), surface);
 }

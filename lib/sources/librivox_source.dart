@@ -9,7 +9,7 @@ import 'source.dart';
 /// `extended=1` 返回每本书的分段（sections）与可直接播放的 MP3 地址。
 class LibriVoxSource extends ContentSource {
   LibriVoxSource({AppHttpClient? httpClient})
-      : _http = httpClient ?? AppHttpClient();
+    : _http = httpClient ?? AppHttpClient();
 
   final AppHttpClient _http;
 
@@ -36,24 +36,26 @@ class LibriVoxSource extends ContentSource {
 
   @override
   List<String> get categories => const <String>[
-        'fiction',
-        'mystery',
-        'poetry',
-        'history',
-        'children',
-      ];
+    'fiction',
+    'mystery',
+    'poetry',
+    'history',
+    'children',
+  ];
 
   @override
   Future<List<Book>> search(String keyword, {int page = 1}) async {
     final kw = keyword.trim();
     if (kw.isEmpty) return <Book>[];
     final json = await _http.getJson(
-      Uri.parse(_api).replace(queryParameters: <String, String>{
-        'q': kw,
-        'format': 'json',
-        'limit': '20',
-        'offset': '${(page - 1) * 20}',
-      }),
+      Uri.parse(_api).replace(
+        queryParameters: <String, String>{
+          'q': kw,
+          'format': 'json',
+          'limit': '20',
+          'offset': '${(page - 1) * 20}',
+        },
+      ),
     );
     final books = json['books'];
     if (books is! List) return <Book>[];
@@ -70,15 +72,17 @@ class LibriVoxSource extends ContentSource {
     final language = '${item['language'] ?? ''}';
     final total = item['totaltimesecs'];
     final sections = item['num_sections'];
-    final desc =
-        StringBuffer(TextUtils.stripHtml('${item['description'] ?? ''}'));
+    final desc = StringBuffer(
+      TextUtils.stripHtml('${item['description'] ?? ''}'),
+    );
     if ('$sections'.isNotEmpty) {
       if (desc.length > 0) desc.write('\n');
       desc.write('共 $sections 段');
     }
     if (total != null && int.tryParse('$total') != null) {
       desc.write(
-          '  时长 ${TextUtils.formatDuration(Duration(seconds: int.parse('$total')))}');
+        '  时长 ${TextUtils.formatDuration(Duration(seconds: int.parse('$total')))}',
+      );
     }
     return Book.create(
       sourceId: id,
@@ -96,8 +100,9 @@ class LibriVoxSource extends ContentSource {
     if (raw is! List) return '';
     return raw
         .whereType<Map>()
-        .map((Map a) =>
-            '${a['first_name'] ?? ''} ${a['last_name'] ?? ''}'.trim())
+        .map(
+          (Map a) => '${a['first_name'] ?? ''} ${a['last_name'] ?? ''}'.trim(),
+        )
         .where((String name) => name.isNotEmpty)
         .join(', ');
   }
@@ -112,11 +117,13 @@ class LibriVoxSource extends ContentSource {
   Future<Book> detail(Book book) async {
     if (book.chapters.isNotEmpty) return book;
     final json = await _http.getJson(
-      Uri.parse(_api).replace(queryParameters: <String, String>{
-        'id': book.rawId,
-        'format': 'json',
-        'extended': '1',
-      }),
+      Uri.parse(_api).replace(
+        queryParameters: <String, String>{
+          'id': book.rawId,
+          'format': 'json',
+          'extended': '1',
+        },
+      ),
     );
     final books = json['books'];
     if (books is! List || books.isEmpty) return book;
@@ -130,18 +137,20 @@ class LibriVoxSource extends ContentSource {
         final listenUrl = '${section['listen_url'] ?? ''}';
         if (listenUrl.isEmpty) continue;
         final playtime = '${section['playtime'] ?? ''}';
-        final seconds = int.tryParse(playtime) ??
+        final seconds =
+            int.tryParse(playtime) ??
             int.tryParse(TextUtils.parseDuration(playtime));
         final rawTitle = '${section['title'] ?? ''}';
         chapters.add(
           Chapter(
             id: '${section['id'] ?? chapters.length}',
-            title:
-                rawTitle.isEmpty ? 'Section ${chapters.length + 1}' : rawTitle,
+            title: rawTitle.isEmpty
+                ? 'Section ${chapters.length + 1}'
+                : rawTitle,
             url: listenUrl,
             duration: seconds == null ? null : Duration(seconds: seconds),
             extra: <String, dynamic>{
-              'sectionNumber': section['section_number']
+              'sectionNumber': section['section_number'],
             },
           ),
         );
@@ -152,8 +161,9 @@ class LibriVoxSource extends ContentSource {
     final intro = '${raw['description'] ?? ''}';
     if (intro.isNotEmpty) description = TextUtils.stripHtml(intro);
     final rawUrl = raw['url_librivox'];
-    final sourceUrl =
-        rawUrl is String && rawUrl.isNotEmpty ? rawUrl : book.sourceUrl;
+    final sourceUrl = rawUrl is String && rawUrl.isNotEmpty
+        ? rawUrl
+        : book.sourceUrl;
     return book.copyWith(
       author: _authors(raw['authors']).isEmpty
           ? book.author

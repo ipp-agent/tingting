@@ -12,7 +12,7 @@ import 'source.dart';
 /// 播放：免费节目读取节目页里的公开 audioUrl；付费节目跳官方页。
 class QtfmSource extends ContentSource {
   QtfmSource({AppHttpClient? httpClient})
-      : _http = httpClient ?? AppHttpClient();
+    : _http = httpClient ?? AppHttpClient();
 
   final AppHttpClient _http;
 
@@ -40,12 +40,12 @@ class QtfmSource extends ContentSource {
 
   @override
   List<String> get categories => const <String>[
-        '有声小说',
-        '相声评书',
-        '历史',
-        '人文',
-        '儿童故事',
-      ];
+    '有声小说',
+    '相声评书',
+    '历史',
+    '人文',
+    '儿童故事',
+  ];
 
   @override
   Future<List<Book>> search(String keyword, {int page = 1}) async {
@@ -124,9 +124,7 @@ class QtfmSource extends ContentSource {
             url: '$_site/vchannels/${book.rawId}/programs/$programId',
             duration: raw['duration'] == null
                 ? null
-                : Duration(
-                    seconds: int.tryParse('${raw['duration']}') ?? 0,
-                  ),
+                : Duration(seconds: int.tryParse('${raw['duration']}') ?? 0),
             extra: <String, dynamic>{'programId': programId, 'isFree': free},
           ),
         );
@@ -158,8 +156,10 @@ class QtfmSource extends ContentSource {
     final programId = '${chapter.extra['programId'] ?? chapter.id}';
     final pageUrl = '$_site/vchannels/${book.rawId}/programs/$programId';
     try {
-      final html =
-          await _http.getText(Uri.parse(pageUrl), extraHeaders: _headers);
+      final html = await _http.getText(
+        Uri.parse(pageUrl),
+        extraHeaders: _headers,
+      );
       final stores = _extractInitStores(html);
       final store = stores?['ProgramStore'];
       final info = store is Map ? store['programInfo'] : null;
@@ -178,7 +178,9 @@ class QtfmSource extends ContentSource {
 
   @override
   Future<Book?> importLink(String input) async {
-    final uri = Uri.tryParse(input.trim());
+    final url = TextUtils.extractUrl(input);
+    if (url == null) return null;
+    final uri = Uri.tryParse(url);
     if (uri == null || !uri.host.toLowerCase().endsWith('qtfm.cn')) return null;
     final match = RegExp(r'/vchannels/(\d+)').firstMatch(uri.path);
     if (match == null) return null;

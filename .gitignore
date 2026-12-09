@@ -45,3 +45,9 @@ app.*.map.json
 /android/app/debug
 /android/app/profile
 /android/app/release
+
+# Android / Gradle local artifacts (wrapper 本身需要提交，见 android/.gitignore)
+/android/local.properties
+/android/.gradle/
+/android/captures/
+/android/app/.cxx/

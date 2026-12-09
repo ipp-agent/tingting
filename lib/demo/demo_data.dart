@@ -58,10 +58,12 @@ class DemoSource extends ContentSource {
     final String key = keyword.trim();
     if (key.isEmpty) return books;
     return books
-        .where((Book book) =>
-            book.title.contains(key) ||
-            book.author.contains(key) ||
-            book.category.contains(key))
+        .where(
+          (Book book) =>
+              book.title.contains(key) ||
+              book.author.contains(key) ||
+              book.category.contains(key),
+        )
         .toList();
   }
 
@@ -124,7 +126,8 @@ List<ContentSource> demoSources() {
       title: '三体',
       author: '刘慈欣',
       category: '有声小说',
-      description: '文化大革命如火如荼进行的同时，军方探寻外星文明的绝秘计划「红岸工程」'
+      description:
+          '文化大革命如火如荼进行的同时，军方探寻外星文明的绝秘计划「红岸工程」'
           '取得了突破性进展。但在按下发射键的那一刻，历经劫难的叶文洁没有意识到，'
           '她彻底改变了人类的命运。四光年外，「三体文明」的舰队正加速驶向太阳系。',
       chapterTitles: <String>[
@@ -144,7 +147,8 @@ List<ContentSource> demoSources() {
       title: '撒哈拉的故事',
       author: '三毛',
       category: '人文',
-      description: '三毛以一支笔，把一个荒凉而浪漫的撒哈拉带到读者眼前。'
+      description:
+          '三毛以一支笔，把一个荒凉而浪漫的撒哈拉带到读者眼前。'
           '沙漠里的婚礼、邻居、骆驼与星空，都是她生活里最真实的段落。',
       chapterTitles: <String>[
         '第 1 集 · 沙漠中的饭店',
@@ -161,7 +165,8 @@ List<ContentSource> demoSources() {
       title: '福尔摩斯探案全集',
       author: '柯南·道尔',
       category: '悬疑',
-      description: '贝克街 221B 的煤气灯下，福尔摩斯与华生医生一起，'
+      description:
+          '贝克街 221B 的煤气灯下，福尔摩斯与华生医生一起，'
           '从一枚烟灰、一双脚印里，还原出整个案件的真相。',
       chapterTitles: _episodes('血字的研究', 12),
     ),
@@ -174,7 +179,8 @@ List<ContentSource> demoSources() {
       title: '明朝那些事儿',
       author: '当年明月',
       category: '历史',
-      description: '从朱元璋出生讲起，到崇祯自缢结束，把三百年的明朝历史'
+      description:
+          '从朱元璋出生讲起，到崇祯自缢结束，把三百年的明朝历史'
           '写成一部好看的故事。权谋、战争、性格与命运，都在其中。',
       chapterTitles: _episodes('洪武大帝', 10),
       durationOf: (int i) =>
@@ -186,7 +192,8 @@ List<ContentSource> demoSources() {
       title: '鲍鹏山新说水浒',
       author: '鲍鹏山',
       category: '评书',
-      description: '不按「逼上梁山」的老套路讲，而是从每个人的处境出发，'
+      description:
+          '不按「逼上梁山」的老套路讲，而是从每个人的处境出发，'
           '重新理解林冲、武松、宋江这些人物。',
       chapterTitles: _episodes('林冲', 8),
     ),
@@ -196,7 +203,8 @@ List<ContentSource> demoSources() {
       title: '声音里的中国史',
       author: '拾音电台',
       category: '历史',
-      description: '用声音把历史现场重新搭起来：市井、驿站、书院、战场，'
+      description:
+          '用声音把历史现场重新搭起来：市井、驿站、书院、战场，'
           '每一集讲一个具体的人和他所处的时代。',
       chapterTitles: _episodes('长安十二时辰', 9),
     ),
@@ -209,7 +217,8 @@ List<ContentSource> demoSources() {
       title: '郭德纲相声精选',
       author: '郭德纲 · 于谦',
       category: '相声',
-      description: '德云社经典段子合集：报菜名、卖布头、论捧逗，'
+      description:
+          '德云社经典段子合集：报菜名、卖布头、论捧逗，'
           '一段一段听下来，是深夜里最好的解压方式。',
       chapterTitles: _episodes('报菜名', 10),
       durationOf: (int i) => Duration(minutes: 26 + i % 14, seconds: 30),
@@ -232,7 +241,8 @@ List<ContentSource> demoSources() {
       title: '蒋勋细说红楼梦',
       author: '蒋勋',
       category: '人文',
-      description: '从第一回到第八十回，一集一集慢慢讲。'
+      description:
+          '从第一回到第八十回，一集一集慢慢讲。'
           '不只是讲情节，更讲青春、讲慈悲、讲那些被忽略的小人物。',
       chapterTitles: _episodes('甄士隐梦幻识通灵', 10),
       durationOf: (int i) => Duration(minutes: 42 + i % 11, seconds: 10),
@@ -243,7 +253,8 @@ List<ContentSource> demoSources() {
       title: '小王子',
       author: '圣埃克苏佩里',
       category: '儿童',
-      description: '一个来自 B612 星球的小王子，走过六颗星球，最后来到地球。'
+      description:
+          '一个来自 B612 星球的小王子，走过六颗星球，最后来到地球。'
           '关于驯养、责任与告别的故事。',
       chapterTitles: _episodes('一幅画', 6),
       durationOf: (int i) => Duration(minutes: 11 + i % 5, seconds: 20),
@@ -309,11 +320,20 @@ void seedDemoLibrary(LibraryStore library) {
   library.toggleFavorite(all[6]);
 
   library.saveProgress(
-      all[0], all[0].chapters[3], const Duration(minutes: 12, seconds: 34));
+    all[0],
+    all[0].chapters[3],
+    const Duration(minutes: 12, seconds: 34),
+  );
   library.saveProgress(
-      all[3], all[3].chapters[1], const Duration(minutes: 8, seconds: 12));
+    all[3],
+    all[3].chapters[1],
+    const Duration(minutes: 8, seconds: 12),
+  );
   library.saveProgress(
-      all[6], all[6].chapters[5], const Duration(minutes: 9, seconds: 5));
+    all[6],
+    all[6].chapters[5],
+    const Duration(minutes: 9, seconds: 5),
+  );
 }
 
 /// 组装一个完全离线的控制器。

@@ -1,4 +1,5 @@
 import '../models.dart';
+import '../services/text_utils.dart';
 import 'podcast_source.dart';
 
 /// 用户自己添加的 RSS 订阅源。
@@ -25,11 +26,7 @@ class CustomRssSource extends PodcastSource {
   @override
   bool acceptFeed(String feedUrl) => true;
 
-  Future<List<Book>> _all() {
-    return Future.wait(
-      _context.customFeeds.map((String feed) => bookFromFeed(feed)),
-    );
-  }
+  Future<List<Book>> _all() => booksFromFeeds(_context.customFeeds);
 
   @override
   Future<List<Book>> catalog({String category = '', int page = 1}) => _all();
@@ -40,27 +37,30 @@ class CustomRssSource extends PodcastSource {
     if (query.isEmpty) return _all();
     final books = await _all();
     return books
-        .where((Book book) =>
-            book.title.toLowerCase().contains(query) ||
-            book.description.toLowerCase().contains(query) ||
-            book.author.toLowerCase().contains(query))
+        .where(
+          (Book book) =>
+              book.title.toLowerCase().contains(query) ||
+              book.description.toLowerCase().contains(query) ||
+              book.author.toLowerCase().contains(query),
+        )
         .toList();
   }
 
   @override
   Future<Book?> importLink(String input) async {
-    final text = input.trim();
-    final uri = Uri.tryParse(text);
+    final url = TextUtils.extractUrl(input);
+    if (url == null) return null;
+    final uri = Uri.tryParse(url);
     if (uri == null || !(uri.scheme == 'http' || uri.scheme == 'https')) {
       return null;
     }
-    final lower = text.toLowerCase();
+    final lower = url.toLowerCase();
     if (!(lower.endsWith('.xml') ||
         lower.endsWith('.rss') ||
         lower.contains('feed') ||
         lower.contains('rss'))) {
       return null;
     }
-    return bookFromFeed(text);
+    return bookFromFeed(url);
   }
 }

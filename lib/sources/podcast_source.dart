@@ -7,7 +7,7 @@ import 'source.dart';
 /// 通过 Apple/iTunes 公开播客目录搜索节目，再读取创作者公开的 RSS。
 class PodcastSource extends ContentSource {
   PodcastSource({AppHttpClient? httpClient})
-      : _http = httpClient ?? AppHttpClient();
+    : _http = httpClient ?? AppHttpClient();
 
   final AppHttpClient _http;
 
@@ -54,22 +54,26 @@ class PodcastSource extends ContentSource {
     );
     final results = json['results'];
     if (results is! List) return <Book>[];
-    return results.map((dynamic raw) {
-      final item = raw as Map;
-      final feedUrl = '${item['feedUrl'] ?? ''}';
-      final cover = '${item['artworkUrl600'] ?? item['artworkUrl100'] ?? ''}';
-      return Book.create(
-        sourceId: id,
-        rawId: feedUrl,
-        title: '${item['collectionName'] ?? item['trackName'] ?? ''}',
-        author: '${item['artistName'] ?? ''}',
-        coverUrl: TextUtils.fixUrl(cover),
-        description: item['genres']?.toString() ?? '',
-        sourceUrl: '${item['collectionViewUrl'] ?? feedUrl}',
-        category: '播客',
-        extra: <String, dynamic>{'feedUrl': feedUrl},
-      );
-    }).where((Book book) => book.rawId.isNotEmpty && acceptFeed(book.rawId)).toList();
+    return results
+        .map((dynamic raw) {
+          final item = raw as Map;
+          final feedUrl = '${item['feedUrl'] ?? ''}';
+          final cover =
+              '${item['artworkUrl600'] ?? item['artworkUrl100'] ?? ''}';
+          return Book.create(
+            sourceId: id,
+            rawId: feedUrl,
+            title: '${item['collectionName'] ?? item['trackName'] ?? ''}',
+            author: '${item['artistName'] ?? ''}',
+            coverUrl: TextUtils.fixUrl(cover),
+            description: item['genres']?.toString() ?? '',
+            sourceUrl: '${item['collectionViewUrl'] ?? feedUrl}',
+            category: '播客',
+            extra: <String, dynamic>{'feedUrl': feedUrl},
+          );
+        })
+        .where((Book book) => book.rawId.isNotEmpty && acceptFeed(book.rawId))
+        .toList();
   }
 
   @override
@@ -84,12 +88,40 @@ class PodcastSource extends ContentSource {
       final searched = await search(category, page: page);
       if (searched.isNotEmpty) return searched;
     }
-    return Future.wait(urls.map((String feed) => bookFromFeed(feed)));
+    return booksFromFeeds(urls);
+  }
+
+  /// 逐个 feed 容错加载：坏 feed（404 / 解析失败）跳过，其余照常返回。
+  /// 只有全部 feed 都失败时才抛出最后一个错误，便于上层提示「源不可用」。
+  Future<List<Book>> booksFromFeeds(List<String> feedUrls) async {
+    final books = <Book>[];
+    Object? lastError;
+    StackTrace? lastStackTrace;
+    for (final feedUrl in feedUrls) {
+      try {
+        books.add(await bookFromFeed(feedUrl));
+      } catch (error, stackTrace) {
+        lastError = error;
+        lastStackTrace = stackTrace;
+      }
+    }
+    if (books.isEmpty && lastError != null) {
+      Error.throwWithStackTrace(
+        lastError,
+        lastStackTrace ?? StackTrace.current,
+      );
+    }
+    return books;
   }
 
   Future<Book> bookFromFeed(String feedUrl) async {
     final raw = await _http.getText(Uri.parse(feedUrl));
-    final feed = RssParser.parse(raw, feedUrl: feedUrl);
+    final RssFeed feed;
+    try {
+      feed = RssParser.parse(raw, feedUrl: feedUrl);
+    } on FormatException catch (error) {
+      throw Exception('播客 RSS 解析失败（$feedUrl）：${error.message}');
+    }
     final chapters = feed.episodes.map((RssEpisode episode) {
       return Chapter(
         id: episode.id.isEmpty ? episode.enclosure : episode.id,
@@ -130,8 +162,18 @@ class PodcastSource extends ContentSource {
 
   @override
   Future<Playable> resolve(Book book, Chapter chapter) async {
-    final url = '${chapter.extra['enclosure'] ?? chapter.url ?? ''}';
-    if (url.isEmpty) throw Exception('该章节没有可播放的音频地址');
+    // extra['enclosure'] 可能是空串，空串要当作缺失继续回退。
+    final candidates = <String>[
+      '${chapter.extra['enclosure'] ?? ''}',
+      chapter.url ?? '',
+      '${chapter.extra['url'] ?? ''}',
+    ];
+    final url = candidates
+        .map((String value) => value.trim())
+        .firstWhere((String value) => value.isNotEmpty, orElse: () => '');
+    if (url.isEmpty) {
+      throw Exception('该章节没有可播放的音频地址：RSS 里 enclosure/link 均为空');
+    }
     return Playable(
       kind: PlayableKind.audio,
       url: TextUtils.fixUrl(url),
@@ -141,13 +183,11 @@ class PodcastSource extends ContentSource {
 
   @override
   Future<Book?> importLink(String input) async {
-    final uri = Uri.tryParse(input.trim());
-    if (uri == null ||
-        !(input.trim().toLowerCase().endsWith('.xml') ||
-            input.trim().toLowerCase().contains('feed'))) {
-      return null;
-    }
-    return bookFromFeed(input.trim());
+    final url = TextUtils.extractUrl(input);
+    if (url == null) return null;
+    final lower = url.toLowerCase();
+    if (!(lower.endsWith('.xml') || lower.contains('feed'))) return null;
+    return bookFromFeed(url);
   }
 }
 
@@ -204,6 +244,6 @@ class XiaoyuzhouSource extends PodcastSource {
     final feeds = PodcastSource.featuredFeeds
         .where((String feed) => acceptFeed(feed))
         .toList();
-    return Future.wait(feeds.map((String feed) => bookFromFeed(feed)));
+    return booksFromFeeds(feeds);
   }
 }

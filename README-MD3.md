@@ -63,16 +63,19 @@ M3 的思路正好相反：**先定令牌，再拼界面**。所以这次只做�
 - **深色模式**：`AppTheme.light()` / `AppTheme.dark()` 走同一套种子色，设置里可切换「跟随系统 / 浅色 / 深色」，写入 `shared_preferences`。
 - **字体封面**：大量公开接口只返回标题没有封面。`CoverImage` 用标题首字 + 主题容器色生成一张确定性渐变封面，比灰色占位块更像一本书，也不用为演示准备图片资源。
 
-## 六、Flutter 3.0 的适配说明
+## 六、Flutter 3.50 的适配说明
 
-这个工程跑在 Flutter 3.0（Dart 2.17）上，M3 只在「预览」阶段，缺少后来的几个 API：
+工程已从 Flutter 3.0.5 / Dart 2.17 升级到 Flutter 3.50.2 / Dart 3.14,界面层随 SDK 迁移做了这些调整:
 
-| 缺少的 API | 处理 |
+| 变化 | 处理 |
 |---|---|
-| `FilledButton` / `FilledButton.tonal` | `PrimaryButton` / `TonalButton`：`ElevatedButton` + `ButtonStyle`（0 投影、胶囊、正确的禁用态） |
-| `ColorScheme.outlineVariant` | 扩展 `Md3ColorScheme` 补色角色 |
-| `surfaceTintColor`（AppBar / Card / Dialog / BottomSheet） | 去掉该参数，中性层用 `Color.alphaBlend` 自行叠加 |
-| `SegmentedButton`、`SearchBar`、`showDragHandle` | 自建 `PillTabs`、胶囊搜索栏、底部面板顶部小横条 |
+| `package:flutter/material.dart` 被 SDK 标记废弃,官方迁到独立包 | 全部 `import` 换成 `package:material_ui/material_ui.dart`,并在 `pubspec.yaml` 声明 `material_ui: ^1.13.0` |
+| `CardTheme` / `TabBarTheme` / `DialogTheme` → `*ThemeData` | `AppTheme` 中三处改用 `CardThemeData` / `TabBarThemeData` / `DialogThemeData` |
+| `Color.withOpacity()` 废弃 | 全量换成 `withValues(alpha: …)`,避免精度损失 |
+| `MaterialState*` → `WidgetState*` | 组件 `WidgetStateProperty` / `WidgetState` 迁移 |
+| `ColorScheme.surfaceVariant` 废弃 | 改用 `surfaceContainerHighest` |
+| 构造器 `Key? key` + `: super(key: key)` 写法过时 | 统一改成 `super.key` 超级参数 |
+| `FilledButton` / `SegmentedButton` / `SearchBar` 早已可用 | 仍保留自建的 `PrimaryButton` / `TonalButton` / `PillTabs`,因为需要统一的圆角、高度与选中态,直接用 SDK 组件会和设计令牌对不上 |
 
 ## 七、怎么看到这些界面
 
@@ -99,8 +102,8 @@ flutter test test/design_preview_test.dart --update-goldens
 | 项目 | 结果 |
 |---|---|
 | `flutter analyze` | No issues found |
-| `flutter test` | 21 个用例全部通过（含 11 张界面截图） |
-| `flutter build bundle --debug --target-platform android-arm64` | 成功 |
+| `flutter test` | 32 个用例全部通过（10 个数据源解析 + 11 个核心逻辑回归 + 11 张界面截图） |
+| `flutter build apk --release` | 由 GitHub Actions 每次 push 构建并上传 artifact |
 
 ## 九、改动文件
 

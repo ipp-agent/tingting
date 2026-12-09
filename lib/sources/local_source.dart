@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import '../models.dart';
+import '../services/text_utils.dart';
 import 'source.dart';
 
 /// 把本机目录当作书架：一级子目录是一本书，里面每个音频是一章。
@@ -51,36 +52,48 @@ class LocalSource extends ContentSource {
     if (!await root.exists()) return <Book>[];
 
     final grouped = <String, List<Chapter>>{};
-    await for (final entity in root.list(recursive: true, followLinks: false)) {
-      if (entity is! File) continue;
-      final name = entity.uri.pathSegments.isEmpty
-          ? entity.path
-          : entity.uri.pathSegments.last;
-      final dot = name.lastIndexOf('.');
-      if (dot < 0) continue;
-      final extension = name.substring(dot + 1).toLowerCase();
-      if (!audioExtensions.contains(extension)) continue;
+    try {
+      await for (final entity in root.list(
+        recursive: true,
+        followLinks: false,
+      )) {
+        if (entity is! File) continue;
+        final name = entity.uri.pathSegments.isEmpty
+            ? entity.path
+            : entity.uri.pathSegments.last;
+        final dot = name.lastIndexOf('.');
+        if (dot < 0) continue;
+        final extension = name.substring(dot + 1).toLowerCase();
+        if (!audioExtensions.contains(extension)) continue;
 
-      var relative = entity.path.replaceFirst(root.path, '');
-      relative = relative.replaceAll('\\', '/');
-      while (relative.startsWith('/')) {
-        relative = relative.substring(1);
+        var relative = entity.path.replaceFirst(root.path, '');
+        relative = relative.replaceAll('\\', '/');
+        while (relative.startsWith('/')) {
+          relative = relative.substring(1);
+        }
+        final parts = relative
+            .split('/')
+            .where((String s) => s.isNotEmpty)
+            .toList();
+        final folder = parts.length > 1 ? parts.first : '本地音频';
+        final chapter = Chapter(
+          id: entity.path,
+          title: name,
+          url: Uri.file(entity.path).toString(),
+          extra: <String, dynamic>{'path': entity.path},
+        );
+        grouped.putIfAbsent(folder, () => <Chapter>[]).add(chapter);
       }
-      final parts =
-          relative.split('/').where((String s) => s.isNotEmpty).toList();
-      final folder = parts.length > 1 ? parts.first : '本地音频';
-      final chapter = Chapter(
-        id: entity.path,
-        title: name,
-        url: Uri.file(entity.path).toString(),
-        extra: <String, dynamic>{'path': entity.path},
-      );
-      grouped.putIfAbsent(folder, () => <Chapter>[]).add(chapter);
+    } on FileSystemException {
+      // 目录不存在 / 无权限时返回空书架，而不是把异常抛给上层。
+      return <Book>[];
     }
 
     return grouped.entries.map((MapEntry<String, List<Chapter>> entry) {
       final chapters = entry.value
-        ..sort((Chapter a, Chapter b) => a.title.compareTo(b.title));
+        ..sort(
+          (Chapter a, Chapter b) => TextUtils.naturalCompare(a.title, b.title),
+        );
       return Book.create(
         sourceId: id,
         rawId: entry.key,
@@ -102,10 +115,13 @@ class LocalSource extends ContentSource {
     final books = await _load();
     if (query.isEmpty) return books;
     return books
-        .where((Book book) =>
-            book.title.toLowerCase().contains(query) ||
-            book.chapters
-                .any((Chapter c) => c.title.toLowerCase().contains(query)))
+        .where(
+          (Book book) =>
+              book.title.toLowerCase().contains(query) ||
+              book.chapters.any(
+                (Chapter c) => c.title.toLowerCase().contains(query),
+              ),
+        )
         .toList();
   }
 

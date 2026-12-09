@@ -10,7 +10,7 @@ import 'source.dart';
 /// 不抓会员 / 加密内容，不绕过限制。
 class KuwoSource extends ContentSource {
   KuwoSource({AppHttpClient? httpClient})
-      : _http = httpClient ?? AppHttpClient();
+    : _http = httpClient ?? AppHttpClient();
 
   final AppHttpClient _http;
 
@@ -37,25 +37,27 @@ class KuwoSource extends ContentSource {
 
   @override
   List<String> get categories => const <String>[
-        '有声小说',
-        '相声评书',
-        '历史',
-        '人文',
-        '健康养生',
-      ];
+    '有声小说',
+    '相声评书',
+    '历史',
+    '人文',
+    '健康养生',
+  ];
 
   @override
   Future<List<Book>> search(String keyword, {int page = 1}) async {
     if (keyword.trim().isEmpty) return <Book>[];
     final json = await _http.getJson(
-      Uri.parse(_api).replace(queryParameters: <String, String>{
-        'rn': '20',
-        'type': 'album',
-        'version': '8.5.6.1',
-        'wd': keyword.trim(),
-        'pn': '$page',
-        'kweexVersion': '1.0.2',
-      }),
+      Uri.parse(_api).replace(
+        queryParameters: <String, String>{
+          'rn': '20',
+          'type': 'album',
+          'version': '8.5.6.1',
+          'wd': keyword.trim(),
+          'pn': '$page',
+          'kweexVersion': '1.0.2',
+        },
+      ),
     );
     if (json['code'] != 200) return <Book>[];
     final data = json['data'];

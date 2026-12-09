@@ -10,7 +10,7 @@ import 'source.dart';
 /// 不抓会员 / 加密内容，不伪造签名，不绕过 VIP 限制。
 class XimalayaSource extends ContentSource {
   XimalayaSource({AppHttpClient? httpClient})
-      : _http = httpClient ?? AppHttpClient();
+    : _http = httpClient ?? AppHttpClient();
 
   final AppHttpClient _http;
 
@@ -23,8 +23,7 @@ class XimalayaSource extends ContentSource {
   String get name => '喜马拉雅';
 
   @override
-  String get description =>
-      '用公开搜索/详情接口发现专辑与目录，播放跳官方页；不抓会员内容。';
+  String get description => '用公开搜索/详情接口发现专辑与目录，播放跳官方页；不抓会员内容。';
 
   @override
   bool get supportsSearch => true;
@@ -38,13 +37,13 @@ class XimalayaSource extends ContentSource {
   /// 发现页的分类，用热门关键词走公开搜索。
   @override
   List<String> get categories => const <String>[
-        '有声小说',
-        '相声评书',
-        '历史',
-        '百科人文',
-        '儿童故事',
-        '健康养生',
-      ];
+    '有声小说',
+    '相声评书',
+    '历史',
+    '百科人文',
+    '儿童故事',
+    '健康养生',
+  ];
 
   @override
   Future<List<Book>> search(String keyword, {int page = 1}) async {
@@ -156,23 +155,23 @@ class XimalayaSource extends ContentSource {
       coverUrl: cover,
       description: description,
       chapters: chapters,
-      extra: <String, dynamic>{
-        ...book.extra,
-        'chapterCount': chapters.length,
-      },
+      extra: <String, dynamic>{...book.extra, 'chapterCount': chapters.length},
     );
   }
 
   @override
   Future<Playable> resolve(Book book, Chapter chapter) async {
-    final url = '${chapter.extra['officialUrl'] ?? chapter.url ?? book.sourceUrl}';
+    final url =
+        '${chapter.extra['officialUrl'] ?? chapter.url ?? book.sourceUrl}';
     if (url.isEmpty) throw Exception('没有可打开的喜马拉雅链接');
     return Playable(kind: PlayableKind.external, url: url);
   }
 
   @override
   Future<Book?> importLink(String input) async {
-    final uri = Uri.tryParse(input.trim());
+    final url = TextUtils.extractUrl(input);
+    if (url == null) return null;
+    final uri = Uri.tryParse(url);
     if (uri == null) return null;
     final host = uri.host.toLowerCase();
     if (!host.endsWith('ximalaya.com')) return null;
@@ -182,8 +181,11 @@ class XimalayaSource extends ContentSource {
     if (albumMatch != null) {
       albumId = albumMatch.group(1);
     } else {
-      final idParam = uri.queryParameters['albumId'] ?? uri.queryParameters['id'];
-      if (idParam != null && RegExp(r'^\d+$').hasMatch(idParam)) albumId = idParam;
+      final idParam =
+          uri.queryParameters['albumId'] ?? uri.queryParameters['id'];
+      if (idParam != null && RegExp(r'^\d+$').hasMatch(idParam)) {
+        albumId = idParam;
+      }
     }
     if (albumId == null) return null;
 

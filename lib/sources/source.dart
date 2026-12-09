@@ -12,8 +12,7 @@ abstract class ContentSource {
 
   void configure(SourceContext context) {}
 
-  Future<List<Book>> search(String keyword, {int page = 1}) async =>
-      <Book>[];
+  Future<List<Book>> search(String keyword, {int page = 1}) async => <Book>[];
 
   Future<List<Book>> catalog({String category = '', int page = 1}) async =>
       <Book>[];

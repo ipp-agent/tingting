@@ -17,19 +17,20 @@ class Playable {
   });
 
   Map<String, dynamic> toJson() => <String, dynamic>{
-        'kind': kind.index,
-        'url': url,
-        'headers': headers,
-        'mimeType': mimeType,
-      };
+    'kind': kind.index,
+    'url': url,
+    'headers': headers,
+    'mimeType': mimeType,
+  };
 
   factory Playable.fromJson(Map<String, dynamic> json) => Playable(
-        kind: PlayableKind.values[json['kind'] as int? ?? 0],
-        url: json['url'] as String? ?? '',
-        headers: (json['headers'] as Map? ?? <String, dynamic>{})
-            .map((dynamic k, dynamic v) => MapEntry<String, String>('$k', '$v')),
-        mimeType: json['mimeType'] as String?,
-      );
+    kind: PlayableKind.values[json['kind'] as int? ?? 0],
+    url: json['url'] as String? ?? '',
+    headers: (json['headers'] as Map? ?? <String, dynamic>{}).map(
+      (dynamic k, dynamic v) => MapEntry<String, String>('$k', '$v'),
+    ),
+    mimeType: json['mimeType'] as String?,
+  );
 }
 
 /// 章节。extra 用来放各数据源解析出来的中间字段（cid、enclosure 等）。
@@ -49,22 +50,24 @@ class Chapter {
   });
 
   Map<String, dynamic> toJson() => <String, dynamic>{
-        'id': id,
-        'title': title,
-        'url': url,
-        'durationMs': duration?.inMilliseconds,
-        'extra': extra,
-      };
+    'id': id,
+    'title': title,
+    'url': url,
+    'durationMs': duration?.inMilliseconds,
+    'extra': extra,
+  };
 
   factory Chapter.fromJson(Map<String, dynamic> json) => Chapter(
-        id: json['id'] as String? ?? '',
-        title: json['title'] as String? ?? '',
-        url: json['url'] as String?,
-        duration: json['durationMs'] == null
-            ? null
-            : Duration(milliseconds: json['durationMs'] as int),
-        extra: Map<String, dynamic>.from(json['extra'] as Map? ?? <String, dynamic>{}),
-      );
+    id: json['id'] as String? ?? '',
+    title: json['title'] as String? ?? '',
+    url: json['url'] as String?,
+    duration: json['durationMs'] == null
+        ? null
+        : Duration(milliseconds: json['durationMs'] as int),
+    extra: Map<String, dynamic>.from(
+      json['extra'] as Map? ?? <String, dynamic>{},
+    ),
+  );
 }
 
 /// 一本书 / 一个节目 / 一个合集。
@@ -148,34 +151,36 @@ class Book {
   }
 
   Map<String, dynamic> toJson() => <String, dynamic>{
-        'id': id,
-        'sourceId': sourceId,
-        'rawId': rawId,
-        'title': title,
-        'author': author,
-        'coverUrl': coverUrl,
-        'description': description,
-        'sourceUrl': sourceUrl,
-        'category': category,
-        'chapters': chapters.map((Chapter c) => c.toJson()).toList(),
-        'extra': extra,
-      };
+    'id': id,
+    'sourceId': sourceId,
+    'rawId': rawId,
+    'title': title,
+    'author': author,
+    'coverUrl': coverUrl,
+    'description': description,
+    'sourceUrl': sourceUrl,
+    'category': category,
+    'chapters': chapters.map((Chapter c) => c.toJson()).toList(),
+    'extra': extra,
+  };
 
   factory Book.fromJson(Map<String, dynamic> json) => Book(
-        id: json['id'] as String? ?? '',
-        sourceId: json['sourceId'] as String? ?? '',
-        rawId: json['rawId'] as String? ?? '',
-        title: json['title'] as String? ?? '',
-        author: json['author'] as String? ?? '',
-        coverUrl: json['coverUrl'] as String? ?? '',
-        description: json['description'] as String? ?? '',
-        sourceUrl: json['sourceUrl'] as String? ?? '',
-        category: json['category'] as String? ?? '',
-        chapters: (json['chapters'] as List? ?? <dynamic>[])
-            .map((dynamic e) => Chapter.fromJson(e as Map<String, dynamic>))
-            .toList(),
-        extra: Map<String, dynamic>.from(json['extra'] as Map? ?? <String, dynamic>{}),
-      );
+    id: json['id'] as String? ?? '',
+    sourceId: json['sourceId'] as String? ?? '',
+    rawId: json['rawId'] as String? ?? '',
+    title: json['title'] as String? ?? '',
+    author: json['author'] as String? ?? '',
+    coverUrl: json['coverUrl'] as String? ?? '',
+    description: json['description'] as String? ?? '',
+    sourceUrl: json['sourceUrl'] as String? ?? '',
+    category: json['category'] as String? ?? '',
+    chapters: (json['chapters'] as List? ?? <dynamic>[])
+        .map((dynamic e) => Chapter.fromJson(e as Map<String, dynamic>))
+        .toList(),
+    extra: Map<String, dynamic>.from(
+      json['extra'] as Map? ?? <String, dynamic>{},
+    ),
+  );
 
   static List<Book> decodeList(String value) {
     if (value.isEmpty) return <Book>[];

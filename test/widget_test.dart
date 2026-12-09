@@ -148,19 +148,13 @@ void main() {
   });
 
   test('蜻蜓FM SSR 搜索与专辑目录解析', () async {
-    final searchBody = 'window.__initStores=${jsonEncode(<String, dynamic>{
+    final searchBody =
+        'window.__initStores=${jsonEncode(<String, dynamic>{
           'SearchStore': <String, dynamic>{
             'channels': <String, dynamic>{
               'total': 1,
               'data': <dynamic>[
-                <String, dynamic>{
-                  'id': 222062,
-                  'title': '张大春细说三国',
-                  'podcaster': '张大春',
-                  'cover': '//pic/a.jpg',
-                  'description': '介绍',
-                  'program_count': 431,
-                },
+                <String, dynamic>{'id': 222062, 'title': '张大春细说三国', 'podcaster': '张大春', 'cover': '//pic/a.jpg', 'description': '介绍', 'program_count': 431},
               ],
             },
           },
@@ -172,27 +166,14 @@ void main() {
     expect(books.first.coverUrl, startsWith('https://'));
     expect(books.first.sourceUrl, contains('/vchannels/222062'));
 
-    final detailBody = 'window.__initStores=${jsonEncode(<String, dynamic>{
+    final detailBody =
+        'window.__initStores=${jsonEncode(<String, dynamic>{
           'VChannelStore': <String, dynamic>{
-            'channel': <String, dynamic>{
-              'title': '专辑',
-              'cover': '//pic/b.jpg',
-              'description': '简介',
-            },
+            'channel': <String, dynamic>{'title': '专辑', 'cover': '//pic/b.jpg', 'description': '简介'},
             'programs': <String, dynamic>{
               'items': <dynamic>[
-                <String, dynamic>{
-                  'programId': 1,
-                  'title': '第1集',
-                  'duration': 60,
-                  'isFree': true,
-                },
-                <String, dynamic>{
-                  'programId': 2,
-                  'title': '第2集',
-                  'duration': 120,
-                  'isFree': false,
-                },
+                <String, dynamic>{'programId': 1, 'title': '第1集', 'duration': 60, 'isFree': true},
+                <String, dynamic>{'programId': 2, 'title': '第2集', 'duration': 120, 'isFree': false},
               ],
             },
           },
@@ -336,8 +317,8 @@ AppHttpClient _clientWith(String body) =>
     AppHttpClient(client: FakeClient(body));
 
 Book _ximalayaBook() => Book.create(
-      sourceId: 'ximalaya',
-      rawId: '13396678',
-      title: '测试专辑',
-      sourceUrl: 'https://www.ximalaya.com/album/13396678',
-    );
+  sourceId: 'ximalaya',
+  rawId: '13396678',
+  title: '测试专辑',
+  sourceUrl: 'https://www.ximalaya.com/album/13396678',
+);

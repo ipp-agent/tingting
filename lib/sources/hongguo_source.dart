@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import '../models.dart';
+import '../services/text_utils.dart';
 import 'source.dart';
 
 class HongguoIds {
@@ -8,11 +9,7 @@ class HongguoIds {
   final String? chapterId;
   final String url;
 
-  const HongguoIds({
-    this.seriesId,
-    this.chapterId,
-    required this.url,
-  });
+  const HongguoIds({this.seriesId, this.chapterId, required this.url});
 }
 
 /// 红果数据源。
@@ -28,8 +25,7 @@ class HongguoSource extends ContentSource {
   String get name => '红果短剧';
 
   @override
-  String get description =>
-      '解析公开分享链接并在红果官网打开；不解密、不绕过限制。';
+  String get description => '解析公开分享链接并在红果官网打开；不解密、不绕过限制。';
 
   @override
   bool get supportsSearch => false;
@@ -40,12 +36,9 @@ class HongguoSource extends ContentSource {
   @override
   bool get supportsImport => true;
 
-  static final RegExp _urlPattern = RegExp(r'https?://[^\s，。；;]+');
-
   static HongguoIds parseLink(String input) {
     final text = input.trim();
-    final match = _urlPattern.firstMatch(text);
-    final url = match?.group(0) ?? text;
+    final url = TextUtils.extractUrl(text) ?? text;
     final uri = Uri.tryParse(url);
     if (uri == null) return HongguoIds(url: url);
 
@@ -65,7 +58,12 @@ class HongguoSource extends ContentSource {
     }
 
     seriesId = first(<String>['video_series_id', 'series_id']);
-    chapterId = first(<String>['vid', 'share_toast_vid', 'item_id', 'chapter_id']);
+    chapterId = first(<String>[
+      'vid',
+      'share_toast_vid',
+      'item_id',
+      'chapter_id',
+    ]);
 
     final playerMatch = RegExp(r'^/player/(\d{4,30})(?:/(\d{4,30}))?')
         .firstMatch(uri.path);
@@ -78,9 +76,11 @@ class HongguoSource extends ContentSource {
     if (zlink != null && zlink.isNotEmpty) {
       final embedded = Uri.tryParse(Uri.decodeFull(zlink));
       if (embedded != null) {
-        seriesId ??= _digits(embedded.queryParameters['video_series_id']) ??
+        seriesId ??=
+            _digits(embedded.queryParameters['video_series_id']) ??
             _digits(embedded.queryParameters['series_id']);
-        chapterId ??= _digits(embedded.queryParameters['vid']) ??
+        chapterId ??=
+            _digits(embedded.queryParameters['vid']) ??
             _digits(embedded.queryParameters['share_toast_vid']);
         final scheme = embedded.queryParameters['schemeParams'];
         if (scheme != null && scheme.isNotEmpty) {
@@ -140,6 +140,16 @@ class HongguoSource extends ContentSource {
     }
   }
 
+  /// 只有红果官方域名（host 含 hongguo / hongduanju）才允许被当作红果链接导入，
+  /// 避免任意带 vid/item_id 或 /player/ 路径的链接被本数据源抢走。
+  static bool _isOfficialHost(String url) {
+    final uri = Uri.tryParse(url.trim());
+    if (uri == null) return false;
+    final host = uri.host.toLowerCase();
+    if (host.isEmpty) return false;
+    return host.contains('hongguo') || host.contains('hongduanju');
+  }
+
   String _officialUrl(HongguoIds ids) {
     if (ids.seriesId != null && ids.chapterId != null) {
       return 'https://hongguoduanju.com/player/${ids.seriesId}/${ids.chapterId}';
@@ -153,6 +163,7 @@ class HongguoSource extends ContentSource {
   @override
   Future<Book?> importLink(String input) async {
     final ids = parseLink(input);
+    if (!_isOfficialHost(ids.url)) return null;
     if (ids.seriesId == null && ids.chapterId == null) return null;
     final official = _officialUrl(ids);
     final rawId = ids.seriesId ?? ids.chapterId ?? official;

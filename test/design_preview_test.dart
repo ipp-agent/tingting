@@ -1,6 +1,6 @@
 import 'dart:io';
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -83,11 +83,10 @@ Future<void> _pumpScreen(
   Widget home, {
   bool dark = false,
 }) async {
-  tester.binding.window.physicalSizeTestValue =
-      Size(_screen.width * 2, _screen.height * 2);
-  tester.binding.window.devicePixelRatioTestValue = 2;
-  addTearDown(tester.binding.window.clearPhysicalSizeTestValue);
-  addTearDown(tester.binding.window.clearDevicePixelRatioTestValue);
+  tester.view.physicalSize = Size(_screen.width * 2, _screen.height * 2);
+  tester.view.devicePixelRatio = 2;
+  addTearDown(tester.view.resetPhysicalSize);
+  addTearDown(tester.view.resetDevicePixelRatio);
 
   await tester.pumpWidget(
     AppScope(
@@ -188,11 +187,7 @@ void main() {
 
   testWidgets('书籍详情', (WidgetTester tester) async {
     final AppController controller = await _controller();
-    await _pumpScreen(
-      tester,
-      controller,
-      BookDetailPage(book: _demoBook(0)),
-    );
+    await _pumpScreen(tester, controller, BookDetailPage(book: _demoBook(0)));
     await _expectScreen(tester, '08-detail-light.png');
   });
 

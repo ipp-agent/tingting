@@ -1,6 +1,7 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../models.dart';
+import '../services/app_controller.dart';
 import '../sources/source.dart';
 import 'app_scope.dart';
 import 'book_detail_page.dart';
@@ -9,7 +10,7 @@ import 'theme.dart';
 import 'widgets.dart';
 
 class SearchPage extends StatefulWidget {
-  const SearchPage({Key? key}) : super(key: key);
+  const SearchPage({super.key});
 
   @override
   State<SearchPage> createState() => _SearchPageState();
@@ -19,6 +20,7 @@ class _SearchPageState extends State<SearchPage> {
   final TextEditingController _controller = TextEditingController();
   String? _sourceId;
   List<Book> _results = <Book>[];
+  List<String> _failedSources = <String>[];
   bool _loading = false;
   String? _searched;
   String? _error;
@@ -48,10 +50,13 @@ class _SearchPageState extends State<SearchPage> {
       _searched = keyword;
     });
     try {
-      final List<Book> books =
-          await AppScope.of(context).search(keyword, sourceId: _sourceId);
+      final SourceQueryResult result = await AppScope.of(context)
+          .search(keyword, sourceId: _sourceId);
       if (!mounted) return;
-      setState(() => _results = books);
+      setState(() {
+        _results = result.books;
+        _failedSources = result.failedSources;
+      });
     } catch (error) {
       if (!mounted) return;
       setState(() => _error = error.toString());
@@ -102,8 +107,7 @@ class _SearchPageState extends State<SearchPage> {
 
   @override
   Widget build(BuildContext context) {
-    final List<ContentSource> sources = AppScope.of(context)
-        .sources
+    final List<ContentSource> sources = AppScope.of(context).sources
         .where(
           (ContentSource source) =>
               AppScope.of(context).settings.isEnabled(source.id) &&
@@ -147,11 +151,13 @@ class _SearchPageState extends State<SearchPage> {
                 index: _sourceId == null
                     ? 0
                     : sources.indexWhere(
-                            (ContentSource source) => source.id == _sourceId) +
-                        1,
+                            (ContentSource source) => source.id == _sourceId,
+                          ) +
+                          1,
                 onChanged: (int index) {
-                  setState(() =>
-                      _sourceId = index == 0 ? null : sources[index - 1].id);
+                  setState(
+                    () => _sourceId = index == 0 ? null : sources[index - 1].id,
+                  );
                 },
               ),
             ),
@@ -171,9 +177,7 @@ class _SearchPageState extends State<SearchPage> {
       decoration: BoxDecoration(
         color: AppTheme.containerOf(scheme),
         borderRadius: BorderRadius.circular(29),
-        border: Border.all(
-          color: scheme.outlineVariant.withOpacity(0.6),
-        ),
+        border: Border.all(color: scheme.outlineVariant.withValues(alpha: 0.6)),
       ),
       padding: const EdgeInsets.only(left: 18, right: 8),
       child: Row(
@@ -222,6 +226,37 @@ class _SearchPageState extends State<SearchPage> {
     );
   }
 
+  Widget _failedNotice() {
+    final ThemeData theme = Theme.of(context);
+    final ColorScheme scheme = theme.colorScheme;
+    return Container(
+      padding: const EdgeInsets.fromLTRB(14, 10, 8, 10),
+      decoration: BoxDecoration(
+        color: scheme.errorContainer.withValues(alpha: 0.55),
+        borderRadius: BorderRadius.circular(AppTheme.rMd),
+      ),
+      child: Row(
+        children: <Widget>[
+          Icon(
+            Icons.cloud_off_rounded,
+            size: 18,
+            color: scheme.onErrorContainer,
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Text(
+              '${_failedSources.join('、')} 暂时不可用，其余源的结果已显示',
+              style: theme.textTheme.bodySmall!.copyWith(
+                color: scheme.onErrorContainer,
+              ),
+            ),
+          ),
+          TextButton(onPressed: _search, child: const Text('重试')),
+        ],
+      ),
+    );
+  }
+
   Widget _buildBody(List<ContentSource> sources) {
     final ColorScheme scheme = Theme.of(context).colorScheme;
     if (_loading) return const LoadingView(message: '正在问遍所有数据源…');
@@ -245,10 +280,12 @@ class _SearchPageState extends State<SearchPage> {
               spacing: 8,
               runSpacing: 8,
               children: _hotKeywords
-                  .map((String keyword) => ActionChip(
-                        label: Text(keyword),
-                        onPressed: () => _useKeyword(keyword),
-                      ))
+                  .map(
+                    (String keyword) => ActionChip(
+                      label: Text(keyword),
+                      onPressed: () => _useKeyword(keyword),
+                    ),
+                  )
                   .toList(),
             ),
           ),
@@ -283,9 +320,8 @@ class _SearchPageState extends State<SearchPage> {
                         sources[i].description,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: Theme.of(context).textTheme.bodySmall!.copyWith(
-                              color: scheme.onSurfaceVariant,
-                            ),
+                        style: Theme.of(context).textTheme.bodySmall!
+                            .copyWith(color: scheme.onSurfaceVariant),
                       ),
                     ),
                   ],
@@ -300,12 +336,12 @@ class _SearchPageState extends State<SearchPage> {
       return EmptyView(
         icon: Icons.search_off_rounded,
         title: '没有找到「$_searched」',
-        message: '换个关键词，或者在「设置」里多启用几个数据源。',
-        actionLabel: '清空条件',
-        onAction: () {
-          _controller.clear();
-          setState(() => _searched = null);
-        },
+        message: _failedSources.isEmpty
+            ? '换个关键词，或者在「设置」里多启用几个数据源。'
+            : '${_failedSources.length} 个数据源暂时不可用'
+                  '（${_failedSources.join('、')}），换个关键词或稍后重试。',
+        actionLabel: '重试',
+        onAction: _search,
       );
     }
     return ListView.separated(
@@ -322,11 +358,19 @@ class _SearchPageState extends State<SearchPage> {
         if (index == 0) {
           return Padding(
             padding: const EdgeInsets.only(bottom: 4),
-            child: Text(
-              '「$_searched」共 ${_results.length} 个结果',
-              style: Theme.of(context).textTheme.bodySmall!.copyWith(
-                    color: scheme.onSurfaceVariant,
-                  ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: <Widget>[
+                Text(
+                  '「$_searched」共 ${_results.length} 个结果',
+                  style: Theme.of(context).textTheme.bodySmall!
+                      .copyWith(color: scheme.onSurfaceVariant),
+                ),
+                if (_failedSources.isNotEmpty) ...<Widget>[
+                  const SizedBox(height: 8),
+                  _failedNotice(),
+                ],
+              ],
             ),
           );
         }

@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../services/settings_store.dart';
 import '../sources/source.dart';
@@ -10,7 +10,7 @@ import 'theme.dart';
 import 'widgets.dart';
 
 class SettingsPage extends StatefulWidget {
-  const SettingsPage({Key? key}) : super(key: key);
+  const SettingsPage({super.key});
 
   @override
   State<SettingsPage> createState() => _SettingsPageState();
@@ -117,6 +117,41 @@ class _SettingsPageState extends State<SettingsPage> {
                       _themeChip('浅色', 'light'),
                       _themeChip('深色', 'dark'),
                     ],
+                  ),
+                ),
+              ],
+            ),
+            _section(
+              title: '播放偏好',
+              subtitle: '通知栏与锁屏控制默认开启，无需额外设置',
+              children: <Widget>[
+                SwitchListTile(
+                  value: app.settings.autoPlayNext,
+                  onChanged: (bool value) =>
+                      app.settings.setAutoPlayNext(value),
+                  title: Text('自动连播下一集', style: theme.textTheme.titleSmall),
+                  subtitle: Text(
+                    '一集播完自动播放同书的下一集；最后一集播完后停止',
+                    style: theme.textTheme.bodySmall!.copyWith(
+                      color: scheme.onSurfaceVariant,
+                    ),
+                  ),
+                  secondary: Container(
+                    width: 38,
+                    height: 38,
+                    decoration: BoxDecoration(
+                      color: app.settings.autoPlayNext
+                          ? scheme.primaryContainer
+                          : AppTheme.containerOf(scheme),
+                      borderRadius: BorderRadius.circular(AppTheme.rSm),
+                    ),
+                    child: Icon(
+                      Icons.playlist_play_rounded,
+                      size: 20,
+                      color: app.settings.autoPlayNext
+                          ? scheme.onPrimaryContainer
+                          : scheme.onSurfaceVariant,
+                    ),
                   ),
                 ),
               ],
@@ -230,7 +265,7 @@ class _SettingsPageState extends State<SettingsPage> {
             ),
             _section(
               title: '关于',
-              subtitle: '拾音听书 v1.0.0 · Flutter + Material 3',
+              subtitle: '拾音听书 v1.1.0 · Flutter + Material 3',
               children: <Widget>[
                 ListTile(
                   leading: Icon(
@@ -317,16 +352,17 @@ class _SettingsPageState extends State<SettingsPage> {
         width: 38,
         height: 38,
         decoration: BoxDecoration(
-          color:
-              enabled ? scheme.primaryContainer : AppTheme.containerOf(scheme),
+          color: enabled
+              ? scheme.primaryContainer
+              : AppTheme.containerOf(scheme),
           borderRadius: BorderRadius.circular(AppTheme.rSm),
         ),
         child: Icon(
           source.supportsImport
               ? Icons.link_rounded
               : (source.supportsSearch
-                  ? Icons.search_rounded
-                  : Icons.folder_outlined),
+                    ? Icons.search_rounded
+                    : Icons.folder_outlined),
           size: 18,
           color: enabled ? scheme.onPrimaryContainer : scheme.onSurfaceVariant,
         ),
@@ -371,10 +407,7 @@ class _SettingsPageState extends State<SettingsPage> {
       padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
       child: Align(
         alignment: Alignment.centerRight,
-        child: TonalButton(
-          onPressed: onSave,
-          label: label,
-        ),
+        child: TonalButton(onPressed: onSave, label: label),
       ),
     );
   }

@@ -1,14 +1,13 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import 'discover_page.dart';
 import 'library_page.dart';
 import 'player_page.dart';
 import 'search_page.dart';
 import 'settings_page.dart';
-import 'theme.dart';
 
 class HomePage extends StatefulWidget {
-  const HomePage({Key? key}) : super(key: key);
+  const HomePage({super.key});
 
   @override
   State<HomePage> createState() => _HomePageState();
@@ -36,7 +35,9 @@ class _HomePageState extends State<HomePage> {
           DecoratedBox(
             decoration: BoxDecoration(
               border: Border(
-                top: BorderSide(color: scheme.outlineVariant.withOpacity(0.5)),
+                top: BorderSide(
+                  color: scheme.outlineVariant.withValues(alpha: 0.5),
+                ),
               ),
             ),
             child: NavigationBar(

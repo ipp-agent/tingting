@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../models.dart';
 import 'theme.dart';
@@ -9,14 +9,14 @@ import 'theme.dart';
 /// 确定性的“字体封面”，比灰色占位块更接近一本真实的书。
 class CoverImage extends StatelessWidget {
   const CoverImage({
-    Key? key,
+    super.key,
     required this.url,
     this.title = '',
     this.width,
     this.height,
     this.radius = AppTheme.rMd,
     this.showPlayBadge = false,
-  }) : super(key: key);
+  });
 
   final String url;
   final String title;
@@ -47,7 +47,8 @@ class CoverImage extends StatelessWidget {
             height: 34,
             decoration: BoxDecoration(
               shape: BoxShape.circle,
-              color: Theme.of(context).colorScheme.surface.withOpacity(0.92),
+              color: Theme.of(context).colorScheme.surface
+                  .withValues(alpha: 0.92),
             ),
             child: Icon(
               Icons.play_arrow_rounded,
@@ -65,14 +66,11 @@ class CoverImage extends StatelessWidget {
       url,
       fit: BoxFit.cover,
       gaplessPlayback: true,
-      loadingBuilder: (
-        BuildContext context,
-        Widget child,
-        ImageChunkEvent? progress,
-      ) {
-        if (progress == null) return child;
-        return _placeholder(context);
-      },
+      loadingBuilder:
+          (BuildContext context, Widget child, ImageChunkEvent? progress) {
+            if (progress == null) return child;
+            return _placeholder(context);
+          },
       errorBuilder: (BuildContext context, Object error, StackTrace? stack) =>
           _placeholder(context),
     );
@@ -84,7 +82,7 @@ class CoverImage extends StatelessWidget {
     final List<Color> palette = _palette(scheme);
     final bool isDark = theme.brightness == Brightness.dark;
     final Color start = isDark
-        ? Color.alphaBlend(palette[0].withOpacity(0.78), scheme.surface)
+        ? Color.alphaBlend(palette[0].withValues(alpha: 0.78), scheme.surface)
         : palette[0];
     final String trimmed = title.trim();
     final String initial = trimmed.isEmpty ? '' : trimmed.substring(0, 1);
@@ -100,7 +98,7 @@ class CoverImage extends StatelessWidget {
               end: Alignment.bottomRight,
               colors: <Color>[
                 start,
-                Color.alphaBlend(start.withOpacity(0.32), palette[1]),
+                Color.alphaBlend(start.withValues(alpha: 0.32), palette[1]),
               ],
             ),
           ),
@@ -113,7 +111,7 @@ class CoverImage extends StatelessWidget {
                 child: Icon(
                   Icons.graphic_eq_rounded,
                   size: side * 0.66,
-                  color: palette[1].withOpacity(0.16),
+                  color: palette[1].withValues(alpha: 0.16),
                 ),
               ),
               if (initial.isNotEmpty)
@@ -127,7 +125,7 @@ class CoverImage extends StatelessWidget {
                         fontSize: side * 0.44,
                         height: 1,
                         fontWeight: FontWeight.w700,
-                        color: palette[1].withOpacity(0.92),
+                        color: palette[1].withValues(alpha: 0.92),
                       ),
                     ),
                   ),
@@ -151,7 +149,7 @@ class CoverImage extends StatelessWidget {
       case 3:
         return <Color>[
           Color.alphaBlend(
-            scheme.tertiaryContainer.withOpacity(0.45),
+            scheme.tertiaryContainer.withValues(alpha: 0.45),
             scheme.primaryContainer,
           ),
           scheme.onPrimaryContainer,
@@ -165,11 +163,11 @@ class CoverImage extends StatelessWidget {
 /// 网格里的书卡片：封面 + 标题 + 元信息。
 class BookCard extends StatelessWidget {
   const BookCard({
-    Key? key,
+    super.key,
     required this.book,
     required this.onTap,
     this.sourceLabel = '',
-  }) : super(key: key);
+  });
 
   final Book book;
   final VoidCallback onTap;
@@ -247,14 +245,14 @@ class BookGridMetrics {
 /// 列表里的书条目：整块可点的 MD3 卡片。
 class BookTileCard extends StatelessWidget {
   const BookTileCard({
-    Key? key,
+    super.key,
     required this.book,
     required this.onTap,
     this.subtitle,
     this.progress,
     this.progressLabel = '',
     this.highlight = false,
-  }) : super(key: key);
+  });
 
   final Book book;
   final VoidCallback onTap;
@@ -267,7 +265,8 @@ class BookTileCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final ThemeData theme = Theme.of(context);
     final ColorScheme scheme = theme.colorScheme;
-    final String info = subtitle ??
+    final String info =
+        subtitle ??
         <String>[
           if (book.author.isNotEmpty) book.author,
           if (book.chapters.isNotEmpty) '${book.chapters.length} 集',
@@ -275,7 +274,7 @@ class BookTileCard extends StatelessWidget {
         ].where((String value) => value.isNotEmpty).join(' · ');
 
     return Card(
-      color: highlight ? scheme.primaryContainer.withOpacity(0.55) : null,
+      color: highlight ? scheme.primaryContainer.withValues(alpha: 0.55) : null,
       child: InkWell(
         onTap: onTap,
         child: Padding(
@@ -352,11 +351,11 @@ class BookTileCard extends StatelessWidget {
 /// 直接写 ChoiceChip 时标签颜色不会跟着状态走，这里统一处理。
 class ChoicePill extends StatelessWidget {
   const ChoicePill({
-    Key? key,
+    super.key,
     required this.label,
     required this.selected,
     required this.onTap,
-  }) : super(key: key);
+  });
 
   final String label;
   final bool selected;
@@ -399,12 +398,12 @@ class ChoicePill extends StatelessWidget {
 /// 套 MD3 的 filled 规格实现，视觉与语义一致。
 class PrimaryButton extends StatelessWidget {
   const PrimaryButton({
-    Key? key,
+    super.key,
     required this.label,
     this.icon,
     this.onPressed,
     this.expanded = false,
-  }) : super(key: key);
+  });
 
   final String label;
   final IconData? icon;
@@ -431,12 +430,12 @@ class PrimaryButton extends StatelessWidget {
 /// 次按钮（MD3 tonal button）：用在“保存 / 添加”这类不必抢焦点的地方。
 class TonalButton extends StatelessWidget {
   const TonalButton({
-    Key? key,
+    super.key,
     required this.label,
     this.icon,
     this.onPressed,
     this.expanded = false,
-  }) : super(key: key);
+  });
 
   final String label;
   final IconData? icon;
@@ -488,25 +487,23 @@ class _Elevated extends StatelessWidget {
     final Widget button = ElevatedButton(
       onPressed: onPressed,
       style: ButtonStyle(
-        backgroundColor: MaterialStateProperty.resolveWith<Color>(
-          (Set<MaterialState> states) => states.contains(MaterialState.disabled)
-              ? scheme.onSurface.withOpacity(0.12)
+        backgroundColor: WidgetStateProperty.resolveWith<Color>(
+          (Set<WidgetState> states) => states.contains(WidgetState.disabled)
+              ? scheme.onSurface.withValues(alpha: 0.12)
               : background,
         ),
-        foregroundColor: MaterialStateProperty.resolveWith<Color>(
-          (Set<MaterialState> states) => states.contains(MaterialState.disabled)
-              ? scheme.onSurface.withOpacity(0.38)
+        foregroundColor: WidgetStateProperty.resolveWith<Color>(
+          (Set<WidgetState> states) => states.contains(WidgetState.disabled)
+              ? scheme.onSurface.withValues(alpha: 0.38)
               : foreground,
         ),
-        elevation: MaterialStateProperty.all<double>(0),
-        minimumSize: MaterialStateProperty.all<Size>(const Size(0, 48)),
-        padding: MaterialStateProperty.all<EdgeInsetsGeometry>(
+        elevation: WidgetStateProperty.all<double>(0),
+        minimumSize: WidgetStateProperty.all<Size>(const Size(0, 48)),
+        padding: WidgetStateProperty.all<EdgeInsetsGeometry>(
           EdgeInsets.symmetric(horizontal: horizontalPadding),
         ),
-        textStyle: MaterialStateProperty.all<TextStyle?>(style),
-        shape: MaterialStateProperty.all<OutlinedBorder>(
-          const StadiumBorder(),
-        ),
+        textStyle: WidgetStateProperty.all<TextStyle?>(style),
+        shape: WidgetStateProperty.all<OutlinedBorder>(const StadiumBorder()),
       ),
       child: Row(
         mainAxisSize: expanded ? MainAxisSize.max : MainAxisSize.min,
@@ -528,11 +525,11 @@ class _Elevated extends StatelessWidget {
 /// 圆角进度条，比默认 LinearProgressIndicator 更贴合 MD3 的柔和感。
 class ProgressLine extends StatelessWidget {
   const ProgressLine({
-    Key? key,
+    super.key,
     required this.value,
     this.height = 4,
     this.color,
-  }) : super(key: key);
+  });
 
   final double value;
   final double height;
@@ -546,7 +543,7 @@ class ProgressLine extends StatelessWidget {
       child: LinearProgressIndicator(
         value: value.clamp(0.0, 1.0),
         minHeight: height,
-        backgroundColor: scheme.surfaceVariant,
+        backgroundColor: scheme.surfaceContainerHighest,
         valueColor: AlwaysStoppedAnimation<Color>(color ?? scheme.primary),
       ),
     );
@@ -556,14 +553,14 @@ class ProgressLine extends StatelessWidget {
 /// 圆形 tonal 图标按钮：MD3 里的 secondary action。
 class TonalIconButton extends StatelessWidget {
   const TonalIconButton({
-    Key? key,
+    super.key,
     required this.icon,
     required this.onPressed,
     this.tooltip = '',
     this.size = 40,
     this.iconSize = 20,
     this.filled = false,
-  }) : super(key: key);
+  });
 
   final IconData icon;
   final VoidCallback? onPressed;
@@ -600,11 +597,11 @@ class TonalIconButton extends StatelessWidget {
 /// 小节标题：左侧标题 + 可选说明 + 可选动作。
 class SectionHeader extends StatelessWidget {
   const SectionHeader({
-    Key? key,
+    super.key,
     required this.title,
     this.subtitle = '',
     this.action,
-  }) : super(key: key);
+  });
 
   final String title;
   final String subtitle;
@@ -640,7 +637,7 @@ class SectionHeader extends StatelessWidget {
               ],
             ),
           ),
-          if (action != null) action!,
+          ?action,
         ],
       ),
     );
@@ -650,13 +647,13 @@ class SectionHeader extends StatelessWidget {
 /// 空态：图标 + 主文案 + 辅助说明 + 可选按钮。
 class EmptyView extends StatelessWidget {
   const EmptyView({
-    Key? key,
+    super.key,
     required this.message,
     this.icon = Icons.inbox_outlined,
     this.title = '',
     this.actionLabel = '',
     this.onAction,
-  }) : super(key: key);
+  });
 
   final String message;
   final IconData icon;
@@ -697,10 +694,7 @@ class EmptyView extends StatelessWidget {
             ),
             if (actionLabel.isNotEmpty && onAction != null) ...<Widget>[
               const SizedBox(height: 20),
-              TonalButton(
-                onPressed: onAction,
-                label: actionLabel,
-              ),
+              TonalButton(onPressed: onAction, label: actionLabel),
             ],
           ],
         ),
@@ -710,7 +704,7 @@ class EmptyView extends StatelessWidget {
 }
 
 class LoadingView extends StatelessWidget {
-  const LoadingView({Key? key, this.message = '正在加载…'}) : super(key: key);
+  const LoadingView({super.key, this.message = '正在加载…'});
 
   final String message;
 
@@ -741,7 +735,7 @@ class LoadingView extends StatelessWidget {
 
 /// 弹窗 / 底部面板顶部的小横条，提示可以下拉关闭。
 class SheetGrabber extends StatelessWidget {
-  const SheetGrabber({Key? key}) : super(key: key);
+  const SheetGrabber({super.key});
 
   @override
   Widget build(BuildContext context) {
@@ -760,11 +754,11 @@ class SheetGrabber extends StatelessWidget {
 /// 小号信息标签（数据源、集数、时长等）。
 class InfoPill extends StatelessWidget {
   const InfoPill({
-    Key? key,
+    super.key,
     required this.label,
     this.icon,
     this.tone = InfoPillTone.neutral,
-  }) : super(key: key);
+  });
 
   final String label;
   final IconData? icon;
@@ -778,11 +772,11 @@ class InfoPill extends StatelessWidget {
     final Color foreground;
     switch (tone) {
       case InfoPillTone.primary:
-        background = scheme.primaryContainer.withOpacity(0.7);
+        background = scheme.primaryContainer.withValues(alpha: 0.7);
         foreground = scheme.onPrimaryContainer;
         break;
       case InfoPillTone.secondary:
-        background = scheme.secondaryContainer.withOpacity(0.7);
+        background = scheme.secondaryContainer.withValues(alpha: 0.7);
         foreground = scheme.onSecondaryContainer;
         break;
       case InfoPillTone.neutral:
@@ -818,11 +812,11 @@ enum InfoPillTone { neutral, primary, secondary }
 /// 页面大标题：MD3 的 large top app bar 语义（可滚动离开，不做固定栏）。
 class PageHeader extends StatelessWidget {
   const PageHeader({
-    Key? key,
+    super.key,
     required this.title,
     this.subtitle = '',
     this.action,
-  }) : super(key: key);
+  });
 
   final String title;
   final String subtitle;
@@ -869,12 +863,12 @@ class PageHeader extends StatelessWidget {
 /// 胶囊样式的横向筛选条（分类、数据源细分）。
 class PillTabs extends StatelessWidget {
   const PillTabs({
-    Key? key,
+    super.key,
     required this.labels,
     required this.index,
     required this.onChanged,
     this.padding = const EdgeInsets.symmetric(horizontal: AppTheme.gutter - 4),
-  }) : super(key: key);
+  });
 
   final List<String> labels;
   final int index;
@@ -907,8 +901,9 @@ class PillTabs extends StatelessWidget {
                   child: Text(
                     labels[i],
                     style: theme.textTheme.labelLarge!.copyWith(
-                      color:
-                          selected ? scheme.onPrimary : scheme.onSurfaceVariant,
+                      color: selected
+                          ? scheme.onPrimary
+                          : scheme.onSurfaceVariant,
                     ),
                   ),
                 ),

@@ -1,6 +1,6 @@
 import 'dart:math' as math;
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../models.dart';
 import '../services/text_utils.dart';
@@ -11,7 +11,7 @@ import 'widgets.dart';
 
 /// 底部悬浮迷你播放器：只在有播放内容时出现。
 class MiniPlayer extends StatelessWidget {
-  const MiniPlayer({Key? key}) : super(key: key);
+  const MiniPlayer({super.key});
 
   @override
   Widget build(BuildContext context) {
@@ -53,7 +53,7 @@ class MiniPlayer extends StatelessWidget {
 /// 迷你播放器的纯展示版本，便于预览与测试。
 class MiniPlayerBar extends StatelessWidget {
   const MiniPlayerBar({
-    Key? key,
+    super.key,
     required this.book,
     required this.chapterTitle,
     required this.progress,
@@ -61,7 +61,7 @@ class MiniPlayerBar extends StatelessWidget {
     this.isExternal = false,
     this.onTap,
     this.onPlayPause,
-  }) : super(key: key);
+  });
 
   final Book book;
   final String chapterTitle;
@@ -80,7 +80,7 @@ class MiniPlayerBar extends StatelessWidget {
       child: Material(
         color: AppTheme.containerHighOf(scheme),
         elevation: 3,
-        shadowColor: scheme.shadow.withOpacity(0.28),
+        shadowColor: scheme.shadow.withValues(alpha: 0.28),
         surfaceTintColor: Colors.transparent,
         borderRadius: BorderRadius.circular(AppTheme.rLg),
         clipBehavior: Clip.antiAlias,
@@ -128,8 +128,8 @@ class MiniPlayerBar extends StatelessWidget {
                       icon: isExternal
                           ? Icons.open_in_new_rounded
                           : (playing
-                              ? Icons.pause_rounded
-                              : Icons.play_arrow_rounded),
+                                ? Icons.pause_rounded
+                                : Icons.play_arrow_rounded),
                       tooltip: playing ? '暂停' : '播放',
                       size: 40,
                       filled: true,
@@ -148,7 +148,7 @@ class MiniPlayerBar extends StatelessWidget {
 }
 
 class PlayerPage extends StatelessWidget {
-  const PlayerPage({Key? key}) : super(key: key);
+  const PlayerPage({super.key});
 
   Future<void> _playIndex(BuildContext context, int delta) async {
     final app = AppScope.of(context);
@@ -156,8 +156,9 @@ class PlayerPage extends StatelessWidget {
     final Book? book = player.book;
     final Chapter? chapter = player.chapter;
     if (book == null || chapter == null || book.chapters.isEmpty) return;
-    final int current =
-        book.chapters.indexWhere((Chapter c) => c.id == chapter.id);
+    final int current = book.chapters.indexWhere(
+      (Chapter c) => c.id == chapter.id,
+    );
     final int next = current + delta;
     if (next < 0 || next >= book.chapters.length) return;
     try {
@@ -168,9 +169,8 @@ class PlayerPage extends StatelessWidget {
       }
     } catch (error) {
       // ignore: use_build_context_synchronously
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('切换失败：$error')),
-      );
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text('切换失败：$error')));
     }
   }
 
@@ -201,6 +201,7 @@ class PlayerPage extends StatelessWidget {
             position: player.position,
             duration: player.duration,
             playing: player.isPlaying,
+            buffering: player.isBuffering,
             speed: player.speed,
             sleepText: player.sleepRemainingText,
             isExternal: player.isExternal,
@@ -237,7 +238,7 @@ class PlayerPage extends StatelessWidget {
 /// 播放页的纯展示组件：所有状态由外部传入，便于设计预览与截图。
 class PlayerView extends StatelessWidget {
   const PlayerView({
-    Key? key,
+    super.key,
     required this.book,
     required this.chapter,
     required this.sourceName,
@@ -258,7 +259,8 @@ class PlayerView extends StatelessWidget {
     this.onSpeed,
     this.onSleep,
     this.onFavorite,
-  }) : super(key: key);
+    this.buffering = false,
+  });
 
   final Book book;
   final Chapter chapter;
@@ -266,6 +268,7 @@ class PlayerView extends StatelessWidget {
   final Duration position;
   final Duration duration;
   final bool playing;
+  final bool buffering;
   final double speed;
   final String sleepText;
   final bool isExternal;
@@ -299,9 +302,9 @@ class PlayerView extends StatelessWidget {
           begin: Alignment.topCenter,
           end: Alignment.bottomCenter,
           colors: <Color>[
-            scheme.primaryContainer.withOpacity(0.75),
+            scheme.primaryContainer.withValues(alpha: 0.75),
             Color.alphaBlend(
-              scheme.primaryContainer.withOpacity(0.18),
+              scheme.primaryContainer.withValues(alpha: 0.18),
               scheme.surface,
             ),
             scheme.surface,
@@ -371,29 +374,30 @@ class PlayerView extends StatelessWidget {
                               onChanged: onSeek == null
                                   ? null
                                   : (double next) => onSeek!(
-                                        Duration(seconds: next.toInt()),
-                                      ),
+                                      Duration(seconds: next.toInt()),
+                                    ),
                             ),
                             Padding(
-                              padding:
-                                  const EdgeInsets.symmetric(horizontal: 4),
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 4,
+                              ),
                               child: Row(
                                 mainAxisAlignment:
                                     MainAxisAlignment.spaceBetween,
                                 children: <Widget>[
                                   Text(
                                     TextUtils.formatDuration(position),
-                                    style:
-                                        theme.textTheme.labelMedium!.copyWith(
-                                      color: scheme.onSurfaceVariant,
-                                    ),
+                                    style: theme.textTheme.labelMedium!
+                                        .copyWith(
+                                          color: scheme.onSurfaceVariant,
+                                        ),
                                   ),
                                   Text(
                                     TextUtils.formatDuration(duration),
-                                    style:
-                                        theme.textTheme.labelMedium!.copyWith(
-                                      color: scheme.onSurfaceVariant,
-                                    ),
+                                    style: theme.textTheme.labelMedium!
+                                        .copyWith(
+                                          color: scheme.onSurfaceVariant,
+                                        ),
                                   ),
                                 ],
                               ),
@@ -409,8 +413,9 @@ class PlayerView extends StatelessWidget {
                               padding: const EdgeInsets.all(12),
                               decoration: BoxDecoration(
                                 color: scheme.errorContainer,
-                                borderRadius:
-                                    BorderRadius.circular(AppTheme.rMd),
+                                borderRadius: BorderRadius.circular(
+                                  AppTheme.rMd,
+                                ),
                               ),
                               child: Text(
                                 '播放错误：$error',
@@ -483,7 +488,7 @@ class PlayerView extends StatelessWidget {
             borderRadius: BorderRadius.circular(AppTheme.rXl),
             boxShadow: <BoxShadow>[
               BoxShadow(
-                color: scheme.primary.withOpacity(0.16),
+                color: scheme.primary.withValues(alpha: 0.16),
                 blurRadius: 48,
                 spreadRadius: -10,
                 offset: const Offset(0, 14),
@@ -519,15 +524,23 @@ class PlayerView extends StatelessWidget {
             color: scheme.primary,
             shape: const CircleBorder(),
             elevation: 2,
-            shadowColor: scheme.primary.withOpacity(0.4),
+            shadowColor: scheme.primary.withValues(alpha: 0.4),
             clipBehavior: Clip.antiAlias,
             child: InkWell(
               onTap: onPlayPause,
-              child: Icon(
-                playing ? Icons.pause_rounded : Icons.play_arrow_rounded,
-                size: 40,
-                color: scheme.onPrimary,
-              ),
+              child: buffering
+                  ? Padding(
+                      padding: const EdgeInsets.all(22),
+                      child: CircularProgressIndicator(
+                        strokeWidth: 3,
+                        color: scheme.onPrimary,
+                      ),
+                    )
+                  : Icon(
+                      playing ? Icons.pause_rounded : Icons.play_arrow_rounded,
+                      size: 40,
+                      color: scheme.onPrimary,
+                    ),
             ),
           ),
         ),
@@ -563,8 +576,9 @@ class PlayerView extends StatelessWidget {
         ),
         _actionPill(
           context,
-          icon:
-              favorite ? Icons.favorite_rounded : Icons.favorite_border_rounded,
+          icon: favorite
+              ? Icons.favorite_rounded
+              : Icons.favorite_border_rounded,
           label: favorite ? '已收藏' : '收藏',
           onTap: onFavorite,
           active: favorite,
@@ -584,11 +598,12 @@ class PlayerView extends StatelessWidget {
   }) {
     final ThemeData theme = Theme.of(context);
     final ColorScheme scheme = theme.colorScheme;
-    final Color foreground =
-        active ? (activeColor ?? scheme.primary) : scheme.onSurfaceVariant;
+    final Color foreground = active
+        ? (activeColor ?? scheme.primary)
+        : scheme.onSurfaceVariant;
     return Material(
       color: active
-          ? scheme.primaryContainer.withOpacity(0.6)
+          ? scheme.primaryContainer.withValues(alpha: 0.6)
           : AppTheme.containerOf(scheme),
       shape: const StadiumBorder(),
       clipBehavior: Clip.antiAlias,
@@ -616,7 +631,7 @@ class PlayerView extends StatelessWidget {
     final ThemeData theme = Theme.of(context);
     final ColorScheme scheme = theme.colorScheme;
     return Card(
-      color: scheme.secondaryContainer.withOpacity(0.6),
+      color: scheme.secondaryContainer.withValues(alpha: 0.6),
       child: Padding(
         padding: const EdgeInsets.all(16),
         child: Column(
@@ -624,8 +639,11 @@ class PlayerView extends StatelessWidget {
           children: <Widget>[
             Row(
               children: <Widget>[
-                Icon(Icons.open_in_new_rounded,
-                    size: 18, color: scheme.onSecondaryContainer),
+                Icon(
+                  Icons.open_in_new_rounded,
+                  size: 18,
+                  color: scheme.onSecondaryContainer,
+                ),
                 const SizedBox(width: 8),
                 Text(
                   '需要到官方页面播放',

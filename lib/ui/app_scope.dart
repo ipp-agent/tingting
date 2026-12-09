@@ -4,10 +4,10 @@ import '../services/app_controller.dart';
 
 class AppScope extends InheritedNotifier<AppController> {
   const AppScope({
-    Key? key,
+    super.key,
     required AppController controller,
-    required Widget child,
-  }) : super(key: key, notifier: controller, child: child);
+    required super.child,
+  }) : super(notifier: controller);
 
   static AppController of(BuildContext context) {
     final scope = context.dependOnInheritedWidgetOfExactType<AppScope>();

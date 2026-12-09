@@ -41,20 +41,31 @@ class RssFeed {
 }
 
 class RssParser {
+  /// 解析 RSS 2.0 或 Atom feed。解析失败时抛出带中文说明的 [FormatException]。
   static RssFeed parse(
     String raw, {
     required String feedUrl,
     String fallbackTitle = '',
   }) {
-    final document = xml.XmlDocument.parse(raw);
-    final root = document.rootElement;
-    final channel = _firstChild(root, 'channel') ?? root;
+    xml.XmlDocument document;
+    try {
+      document = xml.XmlDocument.parse(raw);
+    } on FormatException catch (error) {
+      throw FormatException('RSS/Atom 解析失败：${error.message}');
+    }
 
-    final title = _childText(channel, 'title').isEmpty
-        ? fallbackTitle
-        : _childText(channel, 'title');
-    final description = TextUtils.stripHtml(_childText(channel, 'description'));
-    final link = TextUtils.fixUrl(_childText(channel, 'link'));
+    final root = document.rootElement;
+    final isAtom = root.name.local.toLowerCase() == 'feed';
+    final channel = isAtom ? root : (_firstChild(root, 'channel') ?? root);
+
+    final feedTitle = _firstText(channel, <String>['title']);
+    final title = feedTitle.isEmpty ? fallbackTitle : feedTitle;
+    final description = TextUtils.stripHtml(
+      _firstText(channel, <String>['description', 'subtitle']),
+    );
+    var channelLink = _childText(channel, 'link');
+    if (channelLink.isEmpty) channelLink = _linkHref(channel) ?? '';
+    final link = TextUtils.fixUrl(channelLink);
 
     var image = '';
     final imageElement = _firstChild(channel, 'image');
@@ -62,20 +73,46 @@ class RssParser {
       image = TextUtils.fixUrl(_childText(imageElement, 'url'));
     }
     if (image.isEmpty) {
-      image = _attribute(channel, 'image', 'href') ?? '';
+      image = TextUtils.fixUrl(
+        _attribute(channel, 'image', 'href') ??
+            _firstText(channel, <String>['logo', 'icon']),
+      );
     }
 
-    final episodes = _children(channel, 'item').map((xml.XmlElement item) {
-      final enclosure = _child(item, 'enclosure');
-      final enclosureUrl = enclosure == null
+    final episodeElements = isAtom
+        ? _children(channel, 'entry')
+        : _children(channel, 'item');
+    final episodes = episodeElements.map((xml.XmlElement item) {
+      final enclosure = _firstChild(item, 'enclosure');
+      var enclosureUrl = enclosure == null
           ? ''
           : TextUtils.fixUrl(_attributeOf(enclosure, 'url') ?? '');
-      final guid = _childText(item, 'guid');
-      final episodeLink = TextUtils.fixUrl(_childText(item, 'link'));
+      var episodeLink = TextUtils.fixUrl(_childText(item, 'link'));
+      if (enclosureUrl.isEmpty || episodeLink.isEmpty) {
+        String? enclosureHref;
+        String? alternateHref;
+        for (final linkElement in _children(item, 'link')) {
+          final href = _attributeOf(linkElement, 'href') ?? '';
+          if (href.isEmpty) continue;
+          final rel = (_attributeOf(linkElement, 'rel') ?? '').toLowerCase();
+          if (rel == 'enclosure') {
+            enclosureHref ??= href;
+          } else if (rel.isEmpty || rel == 'alternate') {
+            alternateHref ??= href;
+          }
+        }
+        if (enclosureUrl.isEmpty && enclosureHref != null) {
+          enclosureUrl = TextUtils.fixUrl(enclosureHref);
+        }
+        if (episodeLink.isEmpty && alternateHref != null) {
+          episodeLink = TextUtils.fixUrl(alternateHref);
+        }
+      }
+      final guid = _firstText(item, <String>['guid', 'id']);
       final rawDuration = _childText(item, 'duration');
       final duration = rawDuration.isEmpty
           ? ''
-          : TextUtils.parseDuration(rawDuration).toString();
+          : TextUtils.parseDuration(rawDuration);
       return RssEpisode(
         id: guid.isNotEmpty
             ? guid
@@ -83,9 +120,11 @@ class RssParser {
         title: TextUtils.stripHtml(_childText(item, 'title')),
         link: episodeLink,
         enclosure: enclosureUrl,
-        description: TextUtils.stripHtml(_childText(item, 'description')),
+        description: TextUtils.stripHtml(
+          _firstText(item, <String>['description', 'summary', 'content']),
+        ),
         duration: duration,
-        pubDate: _childText(item, 'pubDate'),
+        pubDate: _firstText(item, <String>['pubDate', 'published', 'updated']),
       );
     }).toList();
 
@@ -120,7 +159,28 @@ class RssParser {
 
   static String _childText(xml.XmlElement parent, String localName) {
     final node = _child(parent, localName);
-    return node?.text.trim() ?? '';
+    return node?.innerText.trim() ?? '';
+  }
+
+  static String _firstText(xml.XmlElement parent, List<String> localNames) {
+    for (final localName in localNames) {
+      final value = _childText(parent, localName);
+      if (value.isNotEmpty) return value;
+    }
+    return '';
+  }
+
+  /// 读取 feed/entry 上 `<link href="...">` 形式的链接，优先 rel=alternate。
+  static String? _linkHref(xml.XmlElement parent) {
+    String? fallback;
+    for (final link in _children(parent, 'link')) {
+      final href = _attributeOf(link, 'href') ?? '';
+      if (href.isEmpty) continue;
+      final rel = (_attributeOf(link, 'rel') ?? '').toLowerCase();
+      if (rel.isEmpty || rel == 'alternate') return href;
+      fallback ??= href;
+    }
+    return fallback;
   }
 
   static String? _attributeOf(xml.XmlElement node, String localName) {

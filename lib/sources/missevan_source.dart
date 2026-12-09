@@ -10,7 +10,7 @@ import 'source.dart';
 /// 付费音轨只返回官方页面，不做任何绕过。
 class MissevanSource extends ContentSource {
   MissevanSource({AppHttpClient? httpClient})
-      : _http = httpClient ?? AppHttpClient();
+    : _http = httpClient ?? AppHttpClient();
 
   final AppHttpClient _http;
 
@@ -38,12 +38,12 @@ class MissevanSource extends ContentSource {
 
   @override
   List<String> get categories => const <String>[
-        '广播剧',
-        '有声书',
-        '相声',
-        '评书',
-        '儿童故事',
-      ];
+    '广播剧',
+    '有声书',
+    '相声',
+    '评书',
+    '儿童故事',
+  ];
 
   @override
   Future<List<Book>> search(String keyword, {int page = 1}) async {
@@ -136,8 +136,9 @@ class MissevanSource extends ContentSource {
               id: soundId,
               title: needPay && title.isNotEmpty ? '$title [付费]' : title,
               url: '$_site/sound/$soundId',
-              duration:
-                  durationMs > 0 ? Duration(milliseconds: durationMs) : null,
+              duration: durationMs > 0
+                  ? Duration(milliseconds: durationMs)
+                  : null,
               extra: <String, dynamic>{
                 'soundId': soundId,
                 'episodeId': raw['id'],

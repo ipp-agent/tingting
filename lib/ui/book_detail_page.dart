@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../models.dart';
 import '../services/text_utils.dart';
@@ -8,7 +8,7 @@ import 'theme.dart';
 import 'widgets.dart';
 
 class BookDetailPage extends StatefulWidget {
-  const BookDetailPage({Key? key, required this.book}) : super(key: key);
+  const BookDetailPage({super.key, required this.book});
 
   final Book book;
 
@@ -52,9 +52,8 @@ class _BookDetailPageState extends State<BookDetailPage> {
       }
     } catch (error) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('播放失败：$error')),
-      );
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text('播放失败：$error')));
     } finally {
       if (mounted) setState(() => _playingChapterId = null);
     }
@@ -145,10 +144,7 @@ class _BookDetailPageState extends State<BookDetailPage> {
             ),
           ),
           SliverToBoxAdapter(
-            child: _metaRow(
-              context,
-              app.sourceOf(_book.sourceId)?.name ?? '',
-            ),
+            child: _metaRow(context, app.sourceOf(_book.sourceId)?.name ?? ''),
           ),
           SliverToBoxAdapter(child: _actions(context, resume, hasChapters)),
           if (_book.description.isNotEmpty)
@@ -185,9 +181,7 @@ class _BookDetailPageState extends State<BookDetailPage> {
                               onPressed: () => setState(
                                 () => _expandDescription = !_expandDescription,
                               ),
-                              child: Text(
-                                _expandDescription ? '收起' : '展开全部',
-                              ),
+                              child: Text(_expandDescription ? '收起' : '展开全部'),
                             ),
                           ),
                       ],
@@ -261,10 +255,7 @@ class _BookDetailPageState extends State<BookDetailPage> {
             tone: InfoPillTone.primary,
           ),
           if (_book.author.isNotEmpty)
-            InfoPill(
-              label: _book.author,
-              icon: Icons.person_outline_rounded,
-            ),
+            InfoPill(label: _book.author, icon: Icons.person_outline_rounded),
           if (_book.chapters.isNotEmpty)
             InfoPill(
               label: '${_book.chapters.length} 集',
@@ -297,8 +288,9 @@ class _BookDetailPageState extends State<BookDetailPage> {
               icon: resume == null
                   ? Icons.play_arrow_rounded
                   : Icons.play_circle_outline_rounded,
-              label:
-                  target == null ? '暂无章节' : (resume == null ? '播放第一集' : '继续收听'),
+              label: target == null
+                  ? '暂无章节'
+                  : (resume == null ? '播放第一集' : '继续收听'),
             ),
           ),
           const SizedBox(width: 10),
@@ -338,7 +330,7 @@ class _BookDetailPageState extends State<BookDetailPage> {
       padding: const EdgeInsets.only(bottom: 8),
       child: Material(
         color: current
-            ? scheme.primaryContainer.withOpacity(0.5)
+            ? scheme.primaryContainer.withValues(alpha: 0.5)
             : AppTheme.containerLowOf(scheme),
         borderRadius: BorderRadius.circular(AppTheme.rMd),
         clipBehavior: Clip.antiAlias,
@@ -354,8 +346,9 @@ class _BookDetailPageState extends State<BookDetailPage> {
                   alignment: Alignment.center,
                   decoration: BoxDecoration(
                     shape: BoxShape.circle,
-                    color:
-                        current ? scheme.primary : AppTheme.containerOf(scheme),
+                    color: current
+                        ? scheme.primary
+                        : AppTheme.containerOf(scheme),
                   ),
                   child: playing
                       ? SizedBox(
@@ -432,9 +425,9 @@ class _Header extends StatelessWidget {
               begin: Alignment.topCenter,
               end: Alignment.bottomCenter,
               colors: <Color>[
-                scheme.primaryContainer.withOpacity(0.85),
+                scheme.primaryContainer.withValues(alpha: 0.85),
                 Color.alphaBlend(
-                  scheme.primaryContainer.withOpacity(0.25),
+                  scheme.primaryContainer.withValues(alpha: 0.25),
                   scheme.surface,
                 ),
                 scheme.surface,
@@ -449,7 +442,7 @@ class _Header extends StatelessWidget {
           child: Icon(
             Icons.graphic_eq_rounded,
             size: 200,
-            color: scheme.onPrimaryContainer.withOpacity(0.06),
+            color: scheme.onPrimaryContainer.withValues(alpha: 0.06),
           ),
         ),
         Positioned(

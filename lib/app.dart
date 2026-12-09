@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import 'services/app_controller.dart';
 import 'ui/app_scope.dart';
@@ -6,7 +6,7 @@ import 'ui/home_page.dart';
 import 'ui/theme.dart';
 
 class TingshuApp extends StatelessWidget {
-  const TingshuApp({Key? key, required this.controller}) : super(key: key);
+  const TingshuApp({super.key, required this.controller});
 
   final AppController controller;
 

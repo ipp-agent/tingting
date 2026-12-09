@@ -20,6 +20,7 @@ class SettingsStore extends ChangeNotifier {
   static const String _kLocalPath = 'local_path';
   static const String _kDisabledSources = 'disabled_sources';
   static const String _kSpeed = 'playback_speed';
+  static const String _kThemeMode = 'theme_mode';
 
   late String biliSessData;
   late List<String> customFeeds;
@@ -30,6 +31,9 @@ class SettingsStore extends ChangeNotifier {
   late List<String> disabledSources;
   late double speed;
 
+  /// 'system' / 'light' / 'dark'，对应 MD3 的三种配色模式。
+  late String themeMode;
+
   void _load() {
     biliSessData = _prefs.getString(_kBiliCookie) ?? '';
     customFeeds = _decodeList(_prefs.getString(_kCustomFeeds));
@@ -39,6 +43,7 @@ class SettingsStore extends ChangeNotifier {
     localPath = _prefs.getString(_kLocalPath) ?? '';
     disabledSources = _decodeList(_prefs.getString(_kDisabledSources));
     speed = _prefs.getDouble(_kSpeed) ?? 1.0;
+    themeMode = _prefs.getString(_kThemeMode) ?? 'system';
   }
 
   static List<String> _decodeList(String? value) {
@@ -103,6 +108,13 @@ class SettingsStore extends ChangeNotifier {
   Future<void> setSpeed(double value) async {
     speed = value;
     await _prefs.setDouble(_kSpeed, value);
+    notifyListeners();
+  }
+
+  Future<void> setThemeMode(String value) async {
+    if (themeMode == value) return;
+    themeMode = value;
+    await _prefs.setString(_kThemeMode, value);
     notifyListeners();
   }
 

@@ -37,6 +37,16 @@
 - 播客与 RSS 配置
 - 发现页按分类浏览(有声小说 / 相声评书 / 历史 / 人文等)
 
+## 界面
+
+界面已按 **Material Design 3** 重做：种子色 `#2F6B5C` 生成亮/暗两套配色，
+表格化的设计令牌、组件清单与 11 张界面截图见 [README-MD3.md](README-MD3.md)。
+
+```bash
+# 用离线示例数据直接看界面（不访问任何真实接口）
+flutter run -t lib/demo/main.dart
+```
+
 ## 运行
 
 需要 Flutter SDK(3.x):

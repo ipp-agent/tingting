@@ -34,6 +34,27 @@ class AppController extends ChangeNotifier {
     return controller;
   }
 
+  /// 设计预览 / 演示用：注入离线数据源与已就绪的存储，不访问真实接口。
+  ///
+  /// 正式运行走 [AppController.create]；这里只是把 registry 换成示例源，
+  /// 让界面可以在没有网络、没有账号的情况下被完整地看一遍（截图、走查）。
+  factory AppController.preview({
+    required SettingsStore settings,
+    required LibraryStore library,
+    required PlayerService player,
+    required SourceRegistry registry,
+  }) {
+    final controller = AppController._(
+      settings: settings,
+      library: library,
+      player: player,
+      registry: registry,
+    );
+    settings.addListener(controller._onSettingsChanged);
+    player.addListener(controller._onPlayerChanged);
+    return controller;
+  }
+
   final SettingsStore settings;
   final LibraryStore library;
   final PlayerService player;

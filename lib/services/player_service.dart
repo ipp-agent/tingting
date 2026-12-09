@@ -8,14 +8,17 @@ import '../models.dart';
 class PlayerService extends ChangeNotifier {
   PlayerService() {
     _positionSub = _player.positionStream.listen((Duration value) {
+      if (_previewMode) return;
       _position = value;
       notifyListeners();
     });
     _durationSub = _player.durationStream.listen((Duration? value) {
+      if (_previewMode) return;
       _duration = value ?? Duration.zero;
       notifyListeners();
     });
     _stateSub = _player.playerStateStream.listen((PlayerState state) {
+      if (_previewMode) return;
       _isPlaying = state.playing;
       if (state.processingState == ProcessingState.completed) {
         _isPlaying = false;
@@ -39,6 +42,7 @@ class PlayerService extends ChangeNotifier {
   String? _error;
   Timer? _sleepTimer;
   DateTime? _sleepEndsAt;
+  bool _previewMode = false;
 
   Book? get book => _book;
   Chapter? get chapter => _chapter;
@@ -102,6 +106,26 @@ class PlayerService extends ChangeNotifier {
     if (_playable == null || _playable!.kind == PlayableKind.external) return;
     await _player.seek(position);
     _position = position;
+    notifyListeners();
+  }
+
+  /// 设计预览用：把界面状态摆到一个真实播放中的样子，不接触音频引擎。
+  /// 演示入口（`lib/demo/main.dart`）与界面截图都走这里。
+  void loadPreviewState({
+    required Book book,
+    required Chapter chapter,
+    Duration position = Duration.zero,
+    Duration duration = Duration.zero,
+    bool playing = false,
+  }) {
+    _previewMode = true;
+    _book = book;
+    _chapter = chapter;
+    _playable = const Playable(kind: PlayableKind.audio, url: '');
+    _position = position;
+    _duration = duration;
+    _isPlaying = playing;
+    _error = null;
     notifyListeners();
   }
 

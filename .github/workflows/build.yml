@@ -43,6 +43,11 @@ jobs:
     name: Android APK
     needs: version
     runs-on: ubuntu-latest
+    env:
+      # GitHub ubuntu 镜像预装 Android SDK，直接复用；不再使用
+      # android-actions/setup-android（它会尝试安装已被移除的 tools 包而失败）。
+      ANDROID_HOME: /usr/local/lib/android/sdk
+      ANDROID_SDK_ROOT: /usr/local/lib/android/sdk
 
     steps:
       - name: Checkout source
@@ -63,14 +68,15 @@ jobs:
           channel: stable
           cache: true
 
-      - name: Set up Android SDK
-        uses: android-actions/setup-android@v3
-
       - name: Install Android SDK platform and build tools
         run: |
           set -e
-          yes | sdkmanager --licenses > /dev/null || true
-          sdkmanager "platform-tools" "platforms;android-31" "platforms;android-33" \
+          SDKMANAGER="$(command -v sdkmanager || true)"
+          if [ -z "$SDKMANAGER" ]; then
+            SDKMANAGER="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          fi
+          yes | "$SDKMANAGER" --licenses > /dev/null || true
+          "$SDKMANAGER" "platform-tools" "platforms;android-31" "platforms;android-33" \
             "build-tools;31.0.0" "build-tools;33.0.0" "build-tools;30.0.3"
 
       - name: Set up JDK 11 for build
@@ -278,7 +284,9 @@ jobs:
     name: Windows desktop
     needs: version
     if: github.event_name != 'pull_request'
-    runs-on: windows-latest
+    # windows-latest 已是 Windows Server 2025，Flutter 3.7 的 VS 检测会误判；
+    # 固定 windows-2022（VS2022）可稳定构建。
+    runs-on: windows-2022
 
     steps:
       - name: Checkout source

@@ -27,7 +27,9 @@ class AppHttpClient {
     Map<String, String> extraHeaders = const <String, String>{},
     Duration timeout = const Duration(seconds: 20),
   }) {
-    return _client.get(uri, headers: headers(extraHeaders: extraHeaders)).timeout(timeout);
+    return _client
+        .get(uri, headers: headers(extraHeaders: extraHeaders))
+        .timeout(timeout);
   }
 
   Future<http.Response> request(
@@ -37,7 +39,8 @@ class AppHttpClient {
     Duration timeout = const Duration(seconds: 20),
   }) {
     return _client
-        .send(http.Request(method, uri)..headers.addAll(headers(extraHeaders: extraHeaders)))
+        .send(http.Request(method, uri)
+          ..headers.addAll(headers(extraHeaders: extraHeaders)))
         .then(http.Response.fromStream)
         .timeout(timeout);
   }
@@ -50,7 +53,10 @@ class AppHttpClient {
     if (response.statusCode < 200 || response.statusCode >= 300) {
       throw Exception('HTTP ${response.statusCode}: ${uri.host}');
     }
-    final decoded = jsonDecode(response.body);
+    // 部分接口（如猫耳FM）返回 application/json 但不带 charset，
+    // http 包会按 latin1 解码导致中文乱码，这里统一按 UTF-8 解码。
+    final decoded =
+        jsonDecode(utf8.decode(response.bodyBytes, allowMalformed: true));
     if (decoded is! Map<String, dynamic>) {
       throw Exception('响应不是 JSON 对象: ${uri.host}');
     }

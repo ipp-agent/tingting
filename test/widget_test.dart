@@ -7,6 +7,10 @@ import 'package:tingshu_app/services/http_client.dart';
 import 'package:tingshu_app/services/wbi.dart';
 import 'package:tingshu_app/sources/hongguo_source.dart';
 import 'package:tingshu_app/sources/kuwo_source.dart';
+import 'package:tingshu_app/sources/librivox_source.dart';
+import 'package:tingshu_app/sources/missevan_source.dart';
+import 'package:tingshu_app/sources/netease_radio_source.dart';
+import 'package:tingshu_app/sources/qtfm_source.dart';
 import 'package:tingshu_app/sources/ximalaya_source.dart';
 
 /// 测试用假 HTTP 客户端，返回预设响应。
@@ -142,6 +146,194 @@ void main() {
     expect(books.first.rawId, '21711704');
     expect(books.first.sourceUrl, contains('/album/21711704'));
   });
+
+  test('蜻蜓FM SSR 搜索与专辑目录解析', () async {
+    final searchBody = 'window.__initStores=' +
+        jsonEncode(<String, dynamic>{
+          'SearchStore': <String, dynamic>{
+            'channels': <String, dynamic>{
+              'total': 1,
+              'data': <dynamic>[
+                <String, dynamic>{
+                  'id': 222062,
+                  'title': '张大春细说三国',
+                  'podcaster': '张大春',
+                  'cover': '//pic/a.jpg',
+                  'description': '介绍',
+                  'program_count': 431,
+                },
+              ],
+            },
+          },
+        }) +
+        ';';
+    final searchSource = QtfmSource(httpClient: _clientWith(searchBody));
+    final books = await searchSource.search('三国');
+    expect(books, hasLength(1));
+    expect(books.first.rawId, '222062');
+    expect(books.first.coverUrl, startsWith('https://'));
+    expect(books.first.sourceUrl, contains('/vchannels/222062'));
+
+    final detailBody = 'window.__initStores=' +
+        jsonEncode(<String, dynamic>{
+          'VChannelStore': <String, dynamic>{
+            'channel': <String, dynamic>{
+              'title': '专辑',
+              'cover': '//pic/b.jpg',
+              'description': '简介',
+            },
+            'programs': <String, dynamic>{
+              'items': <dynamic>[
+                <String, dynamic>{
+                  'programId': 1,
+                  'title': '第1集',
+                  'duration': 60,
+                  'isFree': true,
+                },
+                <String, dynamic>{
+                  'programId': 2,
+                  'title': '第2集',
+                  'duration': 120,
+                  'isFree': false,
+                },
+              ],
+            },
+          },
+        }) +
+        ';';
+    final detailSource = QtfmSource(httpClient: _clientWith(detailBody));
+    final detailed = await detailSource.detail(books.first);
+    expect(detailed.chapters, hasLength(2));
+    expect(detailed.chapters.first.duration, const Duration(seconds: 60));
+    expect(detailed.chapters.last.title, contains('付费'));
+  });
+
+  test('猫耳FM 搜索与分集目录解析', () async {
+    final searchBody = jsonEncode(<String, dynamic>{
+      'info': <String, dynamic>{
+        'Datas': <dynamic>[
+          <String, dynamic>{
+            'id': 31901,
+            'name': '三国演义',
+            'cover': 'https://c/a.jpg',
+            'abstract': '<p>广播剧简介</p>',
+            'type_name': '广播剧',
+            'catalog_name': '中文广播剧',
+            'catalog': 89,
+            'pay_type': 1,
+            'price': 20,
+          },
+        ],
+      },
+    });
+    final searchSource = MissevanSource(httpClient: _clientWith(searchBody));
+    final books = await searchSource.search('三国');
+    expect(books, hasLength(1));
+    expect(books.first.rawId, '31901');
+    expect(books.first.sourceUrl, contains('/mdrama/31901'));
+    expect(books.first.description, contains('共 89 集'));
+
+    final detailBody = jsonEncode(<String, dynamic>{
+      'info': <String, dynamic>{
+        'drama': <String, dynamic>{
+          'name': '三国演义',
+          'cover': 'https://c/a.jpg',
+          'abstract': '<p>简介</p>',
+        },
+        'episodes': <String, dynamic>{
+          'episode': <dynamic>[
+            <String, dynamic>{
+              'id': 1,
+              'sound_id': 2632781,
+              'name': '第1集',
+              'duration': 1000,
+              'pay_type': 0,
+              'vip': 0,
+              'need_pay': 0,
+            },
+          ],
+        },
+      },
+    });
+    final detailSource = MissevanSource(httpClient: _clientWith(detailBody));
+    final detailed = await detailSource.detail(books.first);
+    expect(detailed.chapters, hasLength(1));
+    expect(detailed.chapters.first.id, '2632781');
+    expect(detailed.chapters.first.duration, const Duration(seconds: 1));
+  });
+
+  test('LibriVox 搜索与分段解析', () async {
+    final searchBody = jsonEncode(<String, dynamic>{
+      'books': <dynamic>[
+        <String, dynamic>{
+          'id': '253',
+          'title': 'Pride and Prejudice',
+          'description': '<em>简介</em>',
+          'language': 'English',
+          'num_sections': 37,
+          'totaltimesecs': 40000,
+          'authors': <dynamic>[
+            <String, dynamic>{'first_name': 'Jane', 'last_name': 'Austen'},
+          ],
+          'url_librivox': 'https://librivox.org/pride',
+        },
+      ],
+    });
+    final source = LibriVoxSource(httpClient: _clientWith(searchBody));
+    final books = await source.search('pride');
+    expect(books, hasLength(1));
+    expect(books.first.author, 'Jane Austen');
+    expect(books.first.description, contains('共 37 段'));
+
+    final detailBody = jsonEncode(<String, dynamic>{
+      'books': <dynamic>[
+        <String, dynamic>{
+          'description': '简介',
+          'authors': <dynamic>[
+            <String, dynamic>{'first_name': 'Jane', 'last_name': 'Austen'},
+          ],
+          'sections': <dynamic>[
+            <String, dynamic>{
+              'id': '124135',
+              'title': 'Chapters 1-3',
+              'listen_url': 'https://archive.org/a.mp3',
+              'playtime': '1132',
+            },
+          ],
+        },
+      ],
+    });
+    final detailSource = LibriVoxSource(httpClient: _clientWith(detailBody));
+    final detailed = await detailSource.detail(books.first);
+    expect(detailed.chapters, hasLength(1));
+    expect(detailed.chapters.first.duration, const Duration(seconds: 1132));
+    expect(detailed.chapters.first.url, endsWith('.mp3'));
+  });
+
+  test('网易云电台搜索解析 djRadios', () async {
+    final sample = jsonEncode(<String, dynamic>{
+      'result': <String, dynamic>{
+        'djRadios': <dynamic>[
+          <String, dynamic>{
+            'id': 1225816619,
+            'name': '捞尸人',
+            'picUrl': 'http://p/a.jpg',
+            'desc': '介绍',
+            'programCount': 2928,
+            'category': '有声书',
+            'secondCategory': '悬疑',
+            'dj': <String, dynamic>{'nickname': '主播'},
+          },
+        ],
+      },
+    });
+    final source = NeteaseRadioSource(httpClient: _clientWith(sample));
+    final books = await source.search('有声书');
+    expect(books, hasLength(1));
+    expect(books.first.rawId, '1225816619');
+    expect(books.first.author, '主播');
+    expect(books.first.sourceUrl, contains('djradio?id=1225816619'));
+  });
 }
 
 AppHttpClient _clientWith(String body) =>
@@ -153,4 +345,3 @@ Book _ximalayaBook() => Book.create(
       title: '测试专辑',
       sourceUrl: 'https://www.ximalaya.com/album/13396678',
     );
-

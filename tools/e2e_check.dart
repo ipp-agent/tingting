@@ -1,3 +1,5 @@
+// ignore_for_file: avoid_print
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:tingshu_app/sources/kuwo_source.dart';
 import 'package:tingshu_app/sources/librivox_source.dart';
@@ -7,7 +9,7 @@ import 'package:tingshu_app/sources/qtfm_source.dart';
 import 'package:tingshu_app/sources/ximalaya_source.dart';
 
 /// 端到端：真实调用公开接口。需要网络。
-/// 用 `flutter test test/e2e_manual_test.dart` 单独运行。
+/// 用 `flutter test tools/e2e_check.dart` 单独运行。
 void main() {
   test('喜马拉雅真实接口', () async {
     final xm = XimalayaSource();

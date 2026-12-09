@@ -148,8 +148,7 @@ void main() {
   });
 
   test('蜻蜓FM SSR 搜索与专辑目录解析', () async {
-    final searchBody = 'window.__initStores=' +
-        jsonEncode(<String, dynamic>{
+    final searchBody = 'window.__initStores=${jsonEncode(<String, dynamic>{
           'SearchStore': <String, dynamic>{
             'channels': <String, dynamic>{
               'total': 1,
@@ -165,8 +164,7 @@ void main() {
               ],
             },
           },
-        }) +
-        ';';
+        })};';
     final searchSource = QtfmSource(httpClient: _clientWith(searchBody));
     final books = await searchSource.search('三国');
     expect(books, hasLength(1));
@@ -174,8 +172,7 @@ void main() {
     expect(books.first.coverUrl, startsWith('https://'));
     expect(books.first.sourceUrl, contains('/vchannels/222062'));
 
-    final detailBody = 'window.__initStores=' +
-        jsonEncode(<String, dynamic>{
+    final detailBody = 'window.__initStores=${jsonEncode(<String, dynamic>{
           'VChannelStore': <String, dynamic>{
             'channel': <String, dynamic>{
               'title': '专辑',
@@ -199,8 +196,7 @@ void main() {
               ],
             },
           },
-        }) +
-        ';';
+        })};';
     final detailSource = QtfmSource(httpClient: _clientWith(detailBody));
     final detailed = await detailSource.detail(books.first);
     expect(detailed.chapters, hasLength(2));

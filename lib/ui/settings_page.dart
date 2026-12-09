@@ -265,7 +265,7 @@ class _SettingsPageState extends State<SettingsPage> {
             ),
             _section(
               title: '关于',
-              subtitle: '拾音听书 v1.1.0 · Flutter + Material 3',
+              subtitle: '拾音听书 v1.2.0 · Flutter + Material 3',
               children: <Widget>[
                 ListTile(
                   leading: Icon(

@@ -22,6 +22,9 @@
 | 自定义 RSS | 粘贴任意公开音频 RSS 即可订阅 | 已实现 |
 | WebDAV / NAS | 将 WebDAV 目录中的每个文件夹当作一本书 | 已实现 |
 | 本地音频 | 将本机目录当作书架(移动端受系统权限限制) | 已实现 |
+| 好看听书网 `tongdianhua.com` | MacCMS 模板网页解析:分类浏览、搜索、章节目录、播放页音频直链 | ✅ 已实现(实测:搜索 21 条、分类 36 本、目录 5 集、音频直链可播) |
+| TingVip 听书网 `tingvip.com` | MacCMS 模板网页解析:分类浏览、目录、播放页音频直链(站内搜索被 WAF 拦截) | ✅ 已实现(实测:分类 36 本、封面/音频直链) |
+| 全本听书 `qmtsw.com` | MacCMS 模板网页解析:分类浏览、目录、播放页音频直链(站内搜索被 WAF 拦截;站点响应较慢) | ✅ 已实现(实测:分类 16 本、目录 217 集、音频直链) |
 
 > 数据源设计与书源站点清单参考了开源项目 [yougeyouge90/tingshu](https://github.com/yougeyouge90/tingshu)(「我的听书」)。该项目的书源是 Java/Kotlin 编译的 jar 包,Flutter 无法直接加载,且多数第三方站点现已要求登录或已失活;因此这里只移植其中**当前仍可用的公开 JSON 接口**(喜马拉雅、酷我、蜻蜓FM、猫耳FM 等),播放统一走官方页面,不做任何解密或绕过。
 
@@ -72,12 +75,19 @@ flutter build apk --release
 ## 验证
 
 - `flutter analyze`:No issues found
-- `flutter test`:32 个用例全部通过
+- `flutter test`:44 个用例全部通过
   - `test/widget_test.dart`:10 个数据源解析用例(红果链接×2、WBI 签名、喜马拉雅搜索/目录、酷我搜索、蜻蜓FM/猫耳FM/LibriVox/网易云电台)
   - `test/core_logic_test.dart`:11 个回归用例(链接抽取、自然排序、HTML 实体、GBK/GB2312 字符集探测、历史记录落盘与旧格式兼容)
+  - `test/maccms_source_test.dart`:12 个 MacCMS 网页源解析用例(列表/目录/音频直链/链接导入,三站通用)
   - `test/design_preview_test.dart`:11 个界面截图/渲染用例
 - 端到端真实接口:`flutter test tools/e2e_check.dart`(需网络,故放在 tools 下不进默认测试套件)— 喜马拉雅/酷我/蜻蜓FM/猫耳FM/LibriVox/网易云电台均已验证
 - CI 在每次 push / PR 上跑 analyze + test + `flutter build apk --release`,产物作为 artifact 上传;打 `v*` 标签时发布带签名的 Release APK
+
+## 1.2.0 更新(2026-12)
+
+- **新增 3 个网页音频源**:好看听书网(`tongdianhua.com`)、TingVip 听书网(`tingvip.com`)、全本听书(`qmtsw.com`)。三者同为 MacCMS 模板,新增 `lib/sources/maccms_source.dart` 做通用解析:分类列表、章节目录、播放页音频直链、详情/播放链接导入;列表页按 `<li>` 条目配对书名与封面(优先取详情链接的 `title` 属性,避免被「完结,262集」之类的状态文案或截断标题污染)
+- 站点搜索若被 WAF 拦截则自动隐藏搜索入口,只保留分类浏览;音频直链播放时携带 `Referer` 头
+- 新增 `test/maccms_source_test.dart`(12 个解析回归用例)
 
 ## 1.1.0 更新(2026-12)
 
@@ -122,3 +132,18 @@ flutter build apk --release
 | 听中国 `tingchina.com` | ❌ 域名疑似被劫持到体育站,内容不可信 | 未接入 |
 | 云听 `radio.cn` | ❌ 纯前端页面,未发现公开 JSON 接口 | 未接入 |
 | Internet Archive `advancedsearch` | ❌ 本环境请求不可达(TLS/网络) | 未接入 |
+
+## 2026-12 第三轮实测(用户指定站点)
+
+按用户提供的 6 个站点逐一探测,结论如下:
+
+| 站点 | 实测结果 | 处理 |
+|---|---|---|
+| 好看听书网 `tongdianhua.com` | ✅ MacCMS 模板:分类页 36 本/页、搜索可用、详情页给出分集播放页、播放页可提取喜马拉雅 CDN 的 `.m4a` 音频直链 | 已接入(分类/搜索/目录/内嵌播放) |
+| TingVip `tingvip.com` | ✅ MacCMS 模板:分类页 36 本/页、详情与播放页结构同上、音频直链可播;站内搜索被「系统安全验证」WAF 拦截 | 已接入(分类/目录/内嵌播放,无搜索) |
+| 全本听书 `qmtsw.com` | ✅ MacCMS 模板:分类页 16 本/页(含 217 集长篇)、播放页音频直链可播;站内搜索同样被 WAF 拦截,且页面响应较慢 | 已接入(分类/目录/内嵌播放,无搜索) |
+| 书音阁 `shuyinge.com` | ❌ 有声书资源分享站,音频以「夸克网盘打包下载」形式提供,无在线流式地址 | 未接入 |
+| 爱书典 `ishudian.com` | ❌ 实为文字小说阅读站(`/mp3/**` 也是小说阅读页),无音频 | 未接入 |
+| 小鱼速读 `xysudu.com` | ❌ 凡科建站的索引页,条目全部指向 B 站视频,站内无自有音频 | 未接入(后续可考虑做「外部打开」索引源) |
+
+> 这三个可播放站点均为搬运公开内容的第三方网页源,音频直链托管在喜马拉雅 CDN。仅供个人学习研究,请遵守站点条款与版权要求。

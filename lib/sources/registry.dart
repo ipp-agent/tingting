@@ -4,6 +4,7 @@ import 'hongguo_source.dart';
 import 'kuwo_source.dart';
 import 'librivox_source.dart';
 import 'local_source.dart';
+import 'maccms_source.dart';
 import 'missevan_source.dart';
 import 'netease_radio_source.dart';
 import 'podcast_source.dart';
@@ -31,6 +32,9 @@ class SourceRegistry {
             XimalayaRssSource(),
             XiaoyuzhouSource(),
             CustomRssSource(),
+            MacCmsSource(tingvipSite),
+            MacCmsSource(tongdianhuaSite),
+            MacCmsSource(qmtswSite),
             WebDavSource(),
             LocalSource(),
           ];

@@ -26,7 +26,17 @@
 
 拾音听书把「内容」和「客户端」拆成两层：客户端只负责发现、目录、播放、书架这些通用能力，所有书籍和音频都由实现了 `ContentSource` 接口的数据源提供。新增一个站点，只需要写一个数据源类并在注册表里加一行，界面和播放链路都不用改。
 
-**应用出厂不带任何书源**：全部书源在「源仓库」里自行添加（首页空态有入口，设置 → 书源 → 源仓库），随时可移除。仓库里可添加的源覆盖三类：
+**应用出厂不带任何书源**：全部书源在「源仓库」里自行添加（首页空态有入口，设置 → 书源 → 源仓库），随时可移除。
+
+源仓库分三部分：
+
+| 部分 | 内容 |
+|---|---|
+| 预设规则包 | 从 GitHub 仓库 `presets/` 在线拉取 JSON 规则，一键添加；离线时也可手动粘贴规则 |
+| 我的书源 | 已添加的自定义规则，可编辑 / 删除 / 复制 JSON |
+| 基础源 | 本地音频、WebDAV、自己的 RSS 订阅（用户自有存储，不是内容源） |
+
+`presets/` 目录里的每份 JSON 都是标准自定义书源规则，可以用「新增自定义书源」直接粘贴，也可以复制改造成自己的源。规则字段见 [docs/custom-sources.md](docs/custom-sources.md)。
 
 | 来源类型 | 说明 | 例子 |
 |---|---|---|
@@ -94,23 +104,7 @@
 
 ## 数据源
 
-| 可添加的源 | 接入方式 | 能力 | 播放 |
-|---|---|---|---|
-| Internet Archive | `advancedsearch.php` + `metadata` 公开 API（MP3 直链） | 搜索 · 3 个模块 · 目录 | mp3 直链 |
-| 电台直播 | radio-browser 公开目录（中国区，按点击量排序） | 搜索 · 6 个分类 · 直播 | 直播流直连 |
-| 哔哩哔哩 | 公开 `view` / `playurl` 接口，WBI 签名 | 搜索 · 分类 · 分 P · 链接导入 | 音频流直链 |
-| 蜻蜓FM | 网页端 SSR JSON（`window.__initStores`） | 搜索 · 分类 · 目录 · 链接导入 | 免费节目直链，付费跳官方页 |
 | 猫耳FM | 公开 `dramaapi` 搜索 / 分集接口 | 搜索 · 分类 · 目录 | 免费音轨 HLS |
-| LibriVox | 官方 `api/feed/audiobooks` | 搜索 · 分类 · 目录 | MP3 直链 |
-| Apple 播客目录 | iTunes 公开目录 + 节目 RSS | 搜索 · 分类 · 链接导入 | RSS 音频直链 |
-| 小宇宙播客 | `feed.xyzfm.space` 公开 RSS | 订阅目录 | RSS 音频直链 |
-| 喜马拉雅公开 RSS | 创作者公开的 `.xml` feed | 订阅目录 | RSS 音频直链 |
-| 自定义 RSS | 任意公开音频 RSS | 订阅 · 链接导入 | RSS 音频直链 |
-| 好看听书网 | MacCMS 网页解析（`tongdianhua.com`） | 搜索 · 分类 · 目录 · 链接导入 | m4a 直链 |
-| 酷书网 | MacCMS 网页解析（`tingvip.com`） | 分类 · 目录 · 链接导入 | m4a 直链 |
-| 全民听书 | MacCMS 网页解析（`qmtsw.com`） | 分类 · 目录 · 链接导入 | m4a 直链 |
-| 听书网 | EmpireCMS 网页解析（`m.tingshuwang.cc`） | 搜索 · 分类 · 目录 · 链接导入 | mp3 直链 |
-| WebDAV / NAS | WebDAV `PROPFIND`，每个目录一本书 | 目录 | 直链 |
 | 本地音频 | 扫描本机目录，每个文件夹一本书 | 目录 | 本地文件 |
 
 几点说明：
@@ -282,20 +276,16 @@ class MySource extends ContentSource {
 
 ```bash
 flutter analyze   # 应为 No issues found
-flutter test      # 96 个用例
+flutter test      # 62 个用例
 ```
 
 | 文件 | 用例数 | 覆盖内容 |
 |---|---|---|
-| `test/widget_test.dart` | 8 | 数据源解析：WBI 签名、喜马拉雅、酷我、蜻蜓FM、猫耳FM、LibriVox、网易云电台 |
 | `test/core_logic_test.dart` | 11 | 链接抽取、自然排序、HTML 实体、GBK/GB2312 探测、历史记录落盘与旧格式兼容 |
-| `test/maccms_source_test.dart` | 12 | MacCMS 列表 / 目录 / 音频直链 / 链接导入，三个站点通用 |
-| `test/tingshuwang_source_test.dart` | 9 | 听书网列表 / 章节排序 / 音频直链 / 链接导入 |
-| `test/archive_source_test.dart` | 3 | Internet Archive：搜索解析、MP3 挑选与时长解析 |
-| `test/dynamic_source_test.dart` | 12 | 规则模板 / JSON 路径 / 正则、动态源搜索与播放、存储增删改 |
+| `test/dynamic_source_test.dart` | 13 | 规则模板 / JSON 路径 / 正则、where 过滤与章节前缀、直通音频、存储增删改 |
 | `test/services_test.dart` | 12 | 切集竞态、并发导入、倍速夹取、HTTP 重试与空 body、收藏快照、坏记录容错、并发缓存、自动缓存窗口、上限清理 |
 | `test/audio_cache_test.dart` | 6 | 下载、断点文件、直播/HLS 跳过、删除与清空、索引持久化、体积格式化 |
-| `test/radio_source_test.dart` | 7 | 电台条目解析、直播章节、缺字段跳过、live 标记序列化 |
+| `test/presets_test.dart` | 1 | 仓库 presets/ 每份规则可解析、可通过校验 |
 | `test/home_navigation_test.dart` | 5 | 底栏三格、书源切换模块、抽屉入口、导入型书源的模块、待播放列表 |
 | `test/design_preview_test.dart` | 14 | 界面渲染与截图（含电台页、直播播放器） |
 

@@ -126,6 +126,8 @@ class ListRule {
     this.author = '',
     this.cover = '',
     this.description = '',
+    this.wherePath = '',
+    this.whereContains = '',
   });
 
   final String url;
@@ -136,6 +138,10 @@ class ListRule {
   final String cover;
   final String description;
 
+  /// 条目过滤：`$.format` 含 `MP3` 之类的子串匹配，用于 IA 的文件列表挑选。
+  final String wherePath;
+  final String whereContains;
+
   factory ListRule.fromJson(Map<String, dynamic> json) => ListRule(
     url: '${json['url'] ?? ''}',
     items: '${json['items'] ?? ''}',
@@ -144,6 +150,8 @@ class ListRule {
     author: '${json['author'] ?? ''}',
     cover: '${json['cover'] ?? ''}',
     description: '${json['description'] ?? ''}',
+    wherePath: '${json['where']?['path'] ?? ''}',
+    whereContains: '${json['where']?['contains'] ?? ''}',
   );
 
   Map<String, dynamic> toJson() => <String, dynamic>{
@@ -169,6 +177,10 @@ class DetailRule {
     this.chapterId = '',
     this.chapterTitle = '',
     this.chapterUrl = '',
+    this.chapterUrlPrefix = '',
+    this.chapterTitleStrip = '',
+    this.wherePath = '',
+    this.whereContains = '',
   });
 
   final String url;
@@ -181,6 +193,16 @@ class DetailRule {
   final String chapterTitle;
   final String chapterUrl;
 
+  /// 章节地址前缀，例如 `https://archive.org/download/{id}/`。
+  final String chapterUrlPrefix;
+
+  /// 章节名后缀清理，正则，例如 `\\.mp3$`。
+  final String chapterTitleStrip;
+
+  /// 章节条目过滤（同 [ListRule]）：`$.format` 含 `MP3`。
+  final String wherePath;
+  final String whereContains;
+
   factory DetailRule.fromJson(Map<String, dynamic> json) => DetailRule(
     url: '${json['url'] ?? ''}',
     title: '${json['title'] ?? ''}',
@@ -191,6 +213,10 @@ class DetailRule {
     chapterId: '${json['chapterId'] ?? ''}',
     chapterTitle: '${json['chapterTitle'] ?? ''}',
     chapterUrl: '${json['chapterUrl'] ?? ''}',
+    chapterUrlPrefix: '${json['chapterUrlPrefix'] ?? ''}',
+    chapterTitleStrip: '${json['chapterTitleStrip'] ?? ''}',
+    wherePath: '${json['where']?['path'] ?? ''}',
+    whereContains: '${json['where']?['contains'] ?? ''}',
   );
 
   Map<String, dynamic> toJson() => <String, dynamic>{

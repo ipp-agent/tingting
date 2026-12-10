@@ -25,8 +25,6 @@ class SettingsPage extends StatefulWidget {
 class _SettingsPageState extends State<SettingsPage> {
   late SettingsStore _settings;
   bool _initialized = false;
-
-  final TextEditingController _bili = TextEditingController();
   final TextEditingController _webdavUrl = TextEditingController();
   final TextEditingController _webdavUser = TextEditingController();
   final TextEditingController _webdavPass = TextEditingController();
@@ -38,7 +36,6 @@ class _SettingsPageState extends State<SettingsPage> {
     super.didChangeDependencies();
     if (_initialized) return;
     _settings = AppScope.of(context).settings;
-    _bili.text = _settings.biliSessData;
     _webdavUrl.text = _settings.webdavUrl;
     _webdavUser.text = _settings.webdavUser;
     _webdavPass.text = _settings.webdavPassword;
@@ -48,7 +45,6 @@ class _SettingsPageState extends State<SettingsPage> {
 
   @override
   void dispose() {
-    _bili.dispose();
     _webdavUrl.dispose();
     _webdavUser.dispose();
     _webdavPass.dispose();
@@ -222,17 +218,6 @@ class _SettingsPageState extends State<SettingsPage> {
                     ),
                   ),
                 ),
-              ],
-            ),
-            _section(
-              title: '哔哩哔哩',
-              subtitle: '可选：仅用于读取你自己账号已有的清晰度',
-              children: <Widget>[
-                _field('SESSDATA', _bili, obscure: true),
-                _saveRow('保存', () async {
-                  await _settings.setBiliSessData(_bili.text);
-                  _toast('B 站设置已保存');
-                }),
               ],
             ),
             _section(

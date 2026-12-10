@@ -1,0 +1,30 @@
+{
+  "id": "radio_browser",
+  "name": "Radio Browser 网络电台",
+  "group": "预设 · 电台",
+  "description": "全球网络电台（含中文台），搜索 + 点开即听，直播流",
+  "home": "https://de1.api.radio-browser.info",
+  "categories": {
+    "全部": "/json/stations/search?limit=50&hidebroken=true&order=clickcount&reverse=true&countrycode=CN",
+    "新闻": "/json/stations/search?limit=50&hidebroken=true&order=clickcount&reverse=true&countrycode=CN&tag=news",
+    "音乐": "/json/stations/search?limit=50&hidebroken=true&order=clickcount&reverse=true&countrycode=CN&tag=music"
+  },
+  "search": {
+    "url": "/json/stations/search?name={keyword}&limit=30&hidebroken=true",
+    "items": "$",
+    "id": "$.stationuuid",
+    "title": "$.name",
+    "cover": "$.favicon",
+    "description": "$.tags"
+  },
+  "detail": {
+    "url": "/json/stations/byuuid/{id}",
+    "title": "$[0].name",
+    "cover": "$[0].favicon",
+    "description": "$[0].tags",
+    "chapters": "$[0]",
+    "chapterId": "$.stationuuid",
+    "chapterTitle": "$.name"
+  },
+  "play": { "audio": "$.url_resolved" }
+}

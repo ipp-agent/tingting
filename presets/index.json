@@ -1,0 +1,20 @@
+[
+  {
+    "id": "radio_browser",
+    "file": "radio-browser.json",
+    "name": "Radio Browser 网络电台",
+    "description": "全球数万个网络电台（含大量中文台），公有领域 JSON API，免鉴权，点开即听"
+  },
+  {
+    "id": "apple_podcasts",
+    "file": "apple-podcasts.json",
+    "name": "播客（Apple 目录）",
+    "description": "用 Apple 公开搜索接口找播客，直接播放节目里的音频 enclosure"
+  },
+  {
+    "id": "internet_archive",
+    "file": "internet-archive.json",
+    "name": "Internet Archive 公版馆藏",
+    "description": "LibriVox 有声书、Old Time Radio 老电台、历史录音，MP3 直链可缓存"
+  }
+]

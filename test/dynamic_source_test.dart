@@ -241,4 +241,66 @@ void main() {
       expect(store.isEmpty, isTrue);
     });
   });
+  test('where 过滤、章节前缀与直通音频（Internet Archive 场景）', () async {
+    final SourceRule? rule = SourceRule.tryParse('''
+{
+  "id": "ia_test",
+  "name": "IA 测试",
+  "home": "https://archive.org",
+  "categories": {"有声书": "/advancedsearch.php?q=librivox"},
+  "catalog": {
+    "url": "/advancedsearch.php?q=librivox",
+    "items": "\$.response.docs",
+    "id": "\$.identifier",
+    "title": "\$.title"
+  },
+  "detail": {
+    "url": "/metadata/{id}",
+    "chapters": "\$.files[*]",
+    "where": {"path": "\$.format", "contains": "MP3"},
+    "chapterId": "\$.name",
+    "chapterTitle": "\$.name",
+    "chapterUrl": "\$.name",
+    "chapterTitleStrip": "\\\\.mp3\$",
+    "chapterUrlPrefix": "https://archive.org/download/{id}/"
+  },
+  "play": {"audio": "{chapterUrl}"}
+}
+''');
+    expect(rule!.validate(), isNull);
+    final AppHttpClient client = AppHttpClient(
+      client: MockClient((http.Request request) async {
+        expect(request.url.path, '/metadata/book1');
+        return _json(<String, dynamic>{
+          'metadata': <String, dynamic>{'title': '测试书'},
+          'files': <dynamic>[
+            <String, String>{'name': '01.mp3', 'format': 'VBR MP3'},
+            <String, String>{'name': '01.ogg', 'format': 'Ogg Vorbis'},
+            <String, String>{'name': '02.mp3', 'format': '64Kbps MP3'},
+            <String, String>{'name': 'cover.jpg', 'format': 'JPEG'},
+          ],
+        });
+      }),
+    );
+    final DynamicSource detailSource = DynamicSource(rule, httpClient: client);
+    final Book book = Book.create(
+      sourceId: 'custom_ia_test',
+      rawId: 'book1',
+      title: '测试书',
+    );
+    final Book detail = await detailSource.detail(book);
+    // where 过滤后只剩 VBR MP3（64Kbps 也是 MP3 字样会被保留：contains 匹配）。
+    expect(detail.chapters.length, 2);
+    expect(detail.chapters.first.title, '01');
+    expect(
+      detail.chapters.first.url,
+      'https://archive.org/download/book1/01.mp3',
+    );
+    final Playable playable = await detailSource.resolve(
+      detail,
+      detail.chapters.first,
+    );
+    // 直通模板：章节地址即音频地址，不再发请求。
+    expect(playable.url, 'https://archive.org/download/book1/01.mp3');
+  });
 }

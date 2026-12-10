@@ -1,0 +1,33 @@
+{
+  "id": "internet_archive",
+  "name": "Internet Archive 公版馆藏",
+  "group": "预设 · 公版有声书",
+  "description": "LibriVox 有声书 / 老电台 / 历史录音，MP3 直链可缓存",
+  "home": "https://archive.org",
+  "categories": {
+    "有声书": "/advancedsearch.php?q=collection%3Alibrivoxaudio&fl%5B%5D=identifier&fl%5B%5D=title&fl%5B%5D=creator&rows=20&output=json",
+    "老电台": "/advancedsearch.php?q=mediatype%3Aaudio+AND+subject%3A%22Old+Time+Radio%22&fl%5B%5D=identifier&fl%5B%5D=title&fl%5B%5D=creator&rows=20&output=json",
+    "历史录音": "/advancedsearch.php?q=mediatype%3Aaudio+AND+collection%3Aaudio_music&fl%5B%5D=identifier&fl%5B%5D=title&fl%5B%5D=creator&rows=20&output=json"
+  },
+  "search": {
+    "url": "/advancedsearch.php?q={keyword}+AND+mediatype%3Aaudio&fl%5B%5D=identifier&fl%5B%5D=title&fl%5B%5D=creator&rows=20&output=json",
+    "items": "$.response.docs",
+    "id": "$.identifier",
+    "title": "$.title",
+    "author": "$.creator"
+  },
+  "detail": {
+    "url": "/metadata/{id}",
+    "title": "$.metadata.title",
+    "author": "$.metadata.creator",
+    "description": "$.metadata.description",
+    "chapters": "$.files[*]",
+    "where": { "path": "$.format", "contains": "MP3" },
+    "chapterId": "$.name",
+    "chapterTitle": "$.name",
+    "chapterUrl": "$.name",
+    "chapterTitleStrip": "\\.mp3$",
+    "chapterUrlPrefix": "https://archive.org/download/{id}/"
+  },
+  "play": { "audio": "{chapterUrl}" }
+}

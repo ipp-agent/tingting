@@ -36,14 +36,17 @@
 | `url` | 详情地址模板，可用 `{id}` |
 | `title` / `author` / `cover` / `description` | 书籍字段 |
 | `chapters` | 章节集合：JSON 路径或正则 |
+| `where` | 条目过滤：`{"path": "$.format", "contains": "MP3"}`，用于从混合文件列表挑格式 |
 | `chapterId` / `chapterTitle` / `chapterUrl` | 单集字段，`chapterUrl` 留空则用详情页地址 |
+| `chapterUrlPrefix` | 章节地址前缀，可用 `{id}` 指代书 rawId（例如 `https://archive.org/download/{id}/`） |
+| `chapterTitleStrip` | 章节名后缀清理正则（例如 `\\.mp3$`） |
 
 `play`：
 
 | 字段 | 说明 |
 |---|---|
 | `url` | 请求哪一页；留空则用章节的 `chapterUrl` |
-| `audio` | 音频地址的取值规则（JSON 路径 / 正则 / 字面值） |
+| `audio` | 音频地址的取值规则（JSON 路径 / 正则 / 字面值）；写成 `{chapterUrl}` 时章节地址本身就是音频地址，不再请求页面 |
 
 ## 取值语法
 
@@ -87,6 +90,10 @@
 ```
 
 App 里点「填入示例」也能拿到这份规则。实测：搜索「中国之声」返回 6 条，详情 1 个章节，音频 200 `audio/mpeg`。
+
+## 预设规则包
+
+仓库根目录 `presets/` 存放可直接添加的规则：`index.json` 是目录（名称 + 描述 + 文件名），其余每份都是一个标准规则。App 的「源仓库 → 预设规则包」从这里在线拉取；CI 里有测试保证每份规则都能解析并通过校验。改规则只需要提交 PR 到这个目录。
 
 ## 能做什么、不能做什么
 

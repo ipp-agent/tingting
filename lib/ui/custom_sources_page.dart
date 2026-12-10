@@ -34,123 +34,123 @@ const String kSampleSource = '''{
   "play": { "audio": "\$.url_resolved" }
 }''';
 
+Future<void> showSourceEditor(
+  BuildContext context, {
+  SourceRule? existing,
+  String initial = '',
+}) async {
+  final AppController app = AppScope.of(context);
+  final TextEditingController controller = TextEditingController(
+    text: existing?.encode() ?? initial,
+  );
+  String? error;
+  final bool? saved = await showDialog<bool>(
+    context: context,
+    builder: (BuildContext dialogContext) => StatefulBuilder(
+      builder: (BuildContext context, StateSetter setDialogState) {
+        return AlertDialog(
+          title: Text(existing == null ? '新增书源' : '编辑书源'),
+          content: SizedBox(
+            width: 560,
+            height: 460,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: <Widget>[
+                Expanded(
+                  child: TextField(
+                    controller: controller,
+                    maxLines: null,
+                    expands: true,
+                    style: const TextStyle(
+                      fontFamily: 'monospace',
+                      fontSize: 12,
+                      height: 1.5,
+                    ),
+                    decoration: const InputDecoration(
+                      border: OutlineInputBorder(),
+                      alignLabelWithHint: true,
+                      labelText: '书源 JSON',
+                    ),
+                  ),
+                ),
+                if (error != null) ...<Widget>[
+                  const SizedBox(height: 8),
+                  Text(
+                    error!,
+                    style: TextStyle(
+                      color: Theme.of(context).colorScheme.error,
+                      fontSize: 12,
+                    ),
+                  ),
+                ],
+              ],
+            ),
+          ),
+          actions: <Widget>[
+            TextButton(
+              onPressed: () {
+                controller.text = kSampleSource;
+                setDialogState(() => error = null);
+              },
+              child: const Text('填入示例'),
+            ),
+            TextButton(
+              onPressed: () => Navigator.pop(dialogContext, false),
+              child: const Text('取消'),
+            ),
+            FilledButton(
+              onPressed: () async {
+                final SourceRule? rule = SourceRule.tryParse(controller.text);
+                if (rule == null) {
+                  setDialogState(() => error = 'JSON 解析失败，检查括号与引号');
+                  return;
+                }
+                final String? result = await app.saveCustomSource(rule);
+                if (result != null) {
+                  setDialogState(() => error = result);
+                  return;
+                }
+                if (dialogContext.mounted) Navigator.pop(dialogContext, true);
+              },
+              child: const Text('保存'),
+            ),
+          ],
+        );
+      },
+    ),
+  );
+  controller.dispose();
+  if (saved == true && context.mounted) {
+    ScaffoldMessenger.of(context)
+        .showSnackBar(const SnackBar(content: Text('书源已保存，可在书源列表里看到')));
+  }
+}
+
+Future<void> confirmDeleteSource(BuildContext context, SourceRule rule) async {
+  final AppController app = AppScope.of(context);
+  final bool? confirmed = await showDialog<bool>(
+    context: context,
+    builder: (BuildContext context) => AlertDialog(
+      title: Text('删除「${rule.name}」？'),
+      content: const Text('只删除这份规则，已收藏的内容不受影响。'),
+      actions: <Widget>[
+        TextButton(
+          onPressed: () => Navigator.pop(context, false),
+          child: const Text('取消'),
+        ),
+        TextButton(
+          onPressed: () => Navigator.pop(context, true),
+          child: const Text('删除'),
+        ),
+      ],
+    ),
+  );
+  if (confirmed == true) await app.deleteCustomSource(rule.id);
+}
+
 /// 自定义书源管理：列表 + JSON 编辑器（增删改）。
 class CustomSourcesPage extends StatelessWidget {
   const CustomSourcesPage({super.key});
-
-  Future<void> _edit(
-    BuildContext context, {
-    SourceRule? existing,
-    String initial = '',
-  }) async {
-    final AppController app = AppScope.of(context);
-    final TextEditingController controller = TextEditingController(
-      text: existing?.encode() ?? initial,
-    );
-    String? error;
-    final bool? saved = await showDialog<bool>(
-      context: context,
-      builder: (BuildContext dialogContext) => StatefulBuilder(
-        builder: (BuildContext context, StateSetter setDialogState) {
-          return AlertDialog(
-            title: Text(existing == null ? '新增书源' : '编辑书源'),
-            content: SizedBox(
-              width: 560,
-              height: 460,
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: <Widget>[
-                  Expanded(
-                    child: TextField(
-                      controller: controller,
-                      maxLines: null,
-                      expands: true,
-                      style: const TextStyle(
-                        fontFamily: 'monospace',
-                        fontSize: 12,
-                        height: 1.5,
-                      ),
-                      decoration: const InputDecoration(
-                        border: OutlineInputBorder(),
-                        alignLabelWithHint: true,
-                        labelText: '书源 JSON',
-                      ),
-                    ),
-                  ),
-                  if (error != null) ...<Widget>[
-                    const SizedBox(height: 8),
-                    Text(
-                      error!,
-                      style: TextStyle(
-                        color: Theme.of(context).colorScheme.error,
-                        fontSize: 12,
-                      ),
-                    ),
-                  ],
-                ],
-              ),
-            ),
-            actions: <Widget>[
-              TextButton(
-                onPressed: () {
-                  controller.text = kSampleSource;
-                  setDialogState(() => error = null);
-                },
-                child: const Text('填入示例'),
-              ),
-              TextButton(
-                onPressed: () => Navigator.pop(dialogContext, false),
-                child: const Text('取消'),
-              ),
-              FilledButton(
-                onPressed: () async {
-                  final SourceRule? rule = SourceRule.tryParse(controller.text);
-                  if (rule == null) {
-                    setDialogState(() => error = 'JSON 解析失败，检查括号与引号');
-                    return;
-                  }
-                  final String? result = await app.saveCustomSource(rule);
-                  if (result != null) {
-                    setDialogState(() => error = result);
-                    return;
-                  }
-                  if (dialogContext.mounted) Navigator.pop(dialogContext, true);
-                },
-                child: const Text('保存'),
-              ),
-            ],
-          );
-        },
-      ),
-    );
-    controller.dispose();
-    if (saved == true && context.mounted) {
-      ScaffoldMessenger.of(context)
-          .showSnackBar(const SnackBar(content: Text('书源已保存，可在书源列表里看到')));
-    }
-  }
-
-  Future<void> _delete(BuildContext context, SourceRule rule) async {
-    final AppController app = AppScope.of(context);
-    final bool? confirmed = await showDialog<bool>(
-      context: context,
-      builder: (BuildContext context) => AlertDialog(
-        title: Text('删除「${rule.name}」？'),
-        content: const Text('只删除这份规则，已收藏的内容不受影响。'),
-        actions: <Widget>[
-          TextButton(
-            onPressed: () => Navigator.pop(context, false),
-            child: const Text('取消'),
-          ),
-          TextButton(
-            onPressed: () => Navigator.pop(context, true),
-            child: const Text('删除'),
-          ),
-        ],
-      ),
-    );
-    if (confirmed == true) await app.deleteCustomSource(rule.id);
-  }
 
   @override
   Widget build(BuildContext context) {
@@ -168,13 +168,13 @@ class CustomSourcesPage extends StatelessWidget {
               );
               final String text = data?.text ?? '';
               if (!context.mounted) return;
-              await _edit(context, initial: text);
+              await showSourceEditor(context, initial: text);
             },
           ),
           IconButton(
             tooltip: '新增',
             icon: const Icon(Icons.add_rounded),
-            onPressed: () => _edit(context),
+            onPressed: () => showSourceEditor(context),
           ),
         ],
       ),
@@ -190,7 +190,7 @@ class CustomSourcesPage extends StatelessWidget {
                   '书源是一份 JSON：描述搜索、目录、详情和音频地址怎么取。'
                   '先填入示例看看，能跑通再改成你要的站点。',
               actionLabel: '新增书源',
-              onAction: () => _edit(context),
+              onAction: () => showSourceEditor(context),
             );
           }
           return ListView.separated(
@@ -203,7 +203,8 @@ class CustomSourcesPage extends StatelessWidget {
                 return Padding(
                   padding: const EdgeInsets.only(top: 8),
                   child: OutlinedButton.icon(
-                    onPressed: () => _edit(context, initial: kSampleSource),
+                    onPressed: () =>
+                        showSourceEditor(context, initial: kSampleSource),
                     icon: const Icon(Icons.add_rounded),
                     label: const Text('新增书源'),
                   ),
@@ -230,7 +231,8 @@ class CustomSourcesPage extends StatelessWidget {
                       IconButton(
                         tooltip: '编辑',
                         icon: const Icon(Icons.edit_outlined),
-                        onPressed: () => _edit(context, existing: rule),
+                        onPressed: () =>
+                            showSourceEditor(context, existing: rule),
                       ),
                       PopupMenuButton<String>(
                         tooltip: '更多',
@@ -244,7 +246,7 @@ class CustomSourcesPage extends StatelessWidget {
                               const SnackBar(content: Text('已复制到剪贴板')),
                             );
                           } else if (value == 'delete') {
-                            await _delete(context, rule);
+                            await confirmDeleteSource(context, rule);
                           }
                         },
                         itemBuilder: (BuildContext context) =>

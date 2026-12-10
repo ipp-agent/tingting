@@ -1,42 +1,21 @@
 import '../models.dart';
-import 'archive_source.dart';
-import 'bilibili_source.dart';
-import 'librivox_source.dart';
 import 'local_source.dart';
-import 'maccms_source.dart';
-import 'missevan_source.dart';
-import 'podcast_source.dart';
-import 'qtfm_source.dart';
-import 'radio_source.dart';
 import 'rss_source.dart';
 import 'source.dart';
-import 'tingshuwang_source.dart';
 import 'webdav_source.dart';
 
 /// 数据源注册表：这里列出的是「源仓库」里可添加的实现。
-/// 应用启动时**一个都不启用**，用户在源仓库里自行添加；见 [SettingsStore.isEnabled]。
+///
+/// 应用只是空壳：**出厂一个内容源都没有**。
+/// 内容源全部来自
+/// 1) GitHub 仓库 `presets/` 里的预设 JSON 规则（源仓库页联网拉取）；
+/// 2) 用户自己写的自定义规则（设置 → 书源 → 源仓库 → 我的书源）。
+/// 这里只保留用户自有存储类的基础源（本地音频 / WebDAV / 自己的 RSS 订阅）。
 class SourceRegistry {
   SourceRegistry({List<ContentSource>? sources})
     : _sources =
           sources ??
-          <ContentSource>[
-            RadioSource(),
-            BilibiliSource(),
-            QtfmSource(),
-            MissevanSource(),
-            ArchiveSource(),
-            LibriVoxSource(),
-            PodcastSource(),
-            XimalayaRssSource(),
-            XiaoyuzhouSource(),
-            CustomRssSource(),
-            MacCmsSource(tingvipSite),
-            MacCmsSource(tongdianhuaSite),
-            MacCmsSource(qmtswSite),
-            TingshuwangSource(),
-            WebDavSource(),
-            LocalSource(),
-          ];
+          <ContentSource>[CustomRssSource(), WebDavSource(), LocalSource()];
 
   final List<ContentSource> _sources;
 

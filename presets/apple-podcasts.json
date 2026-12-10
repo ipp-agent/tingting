@@ -1,0 +1,24 @@
+{
+  "id": "apple_podcasts",
+  "name": "播客（Apple 目录）",
+  "group": "预设 · 播客",
+  "description": "Apple 公开搜索接口找播客节目，播放节目 RSS 里的音频",
+  "home": "https://itunes.apple.com",
+  "search": {
+    "url": "/search?term={keyword}&media=podcast&limit=20",
+    "items": "$.results",
+    "id": "$.feedUrl",
+    "title": "$.collectionName",
+    "author": "$.artistName",
+    "cover": "$.artworkUrl600"
+  },
+  "detail": {
+    "url": "{id}",
+    "title": "regex:<title>(?:<!\\[CDATA\\[)?([^<]+)",
+    "chapters": "regex:<item>[\\s\\S]*?</item>",
+    "chapterId": "regex:<guid[^>]*>([^<]+)<",
+    "chapterTitle": "regex:<title>(?:<!\\[CDATA\\[)?([^<]+)",
+    "chapterUrl": "regex:<enclosure[^>]*url=\"([^\"]+)\""
+  },
+  "play": { "audio": "{chapterUrl}" }
+}

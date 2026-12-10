@@ -99,13 +99,31 @@ class DynamicSource extends ContentSource {
     return _booksFrom(text, rule.catalog!, name, vars: vars);
   }
 
+  /// 按规则里的 `where`（路径 + 子串）过滤条目，用于从混合文件列表里挑格式。
+  List<dynamic> _filterWhere(
+    List<dynamic> items,
+    String path,
+    String contains,
+  ) {
+    if (path.isEmpty || contains.isEmpty) return items;
+    return items.where((dynamic item) {
+      if (item is! Map<String, dynamic>) return true;
+      final dynamic value = RuleEngine.path(item, path);
+      return value?.toString().contains(contains) ?? false;
+    }).toList();
+  }
+
   List<Book> _booksFrom(
     String text,
     ListRule listRule,
     String category, {
     required Map<String, String> vars,
   }) {
-    final List<dynamic> blocks = RuleEngine.items(text, listRule.items);
+    final List<dynamic> blocks = _filterWhere(
+      RuleEngine.items(text, listRule.items),
+      listRule.wherePath,
+      listRule.whereContains,
+    );
     final List<Book> books = <Book>[];
     for (int index = 0; index < blocks.length; index++) {
       final dynamic block = blocks[index];
@@ -181,21 +199,36 @@ class DynamicSource extends ContentSource {
       return field;
     }
 
-    final List<dynamic> blocks = RuleEngine.items(text, detailRule.chapters);
+    final List<dynamic> blocks = _filterWhere(
+      RuleEngine.items(text, detailRule.chapters),
+      detailRule.wherePath,
+      detailRule.whereContains,
+    );
     final List<Chapter> chapters = <Chapter>[];
+    final RegExp? strip = detailRule.chapterTitleStrip.isEmpty
+        ? null
+        : RegExp(detailRule.chapterTitleStrip);
     for (int index = 0; index < blocks.length; index++) {
       final dynamic block = blocks[index];
       final String chapterId =
           RuleEngine.extract(block, detailRule.chapterId, vars: vars) ??
           '$index';
-      final String chapterTitle =
+      String chapterTitle =
           RuleEngine.extract(block, detailRule.chapterTitle, vars: vars) ??
           '第 ${index + 1} 集';
+      if (strip != null) chapterTitle = chapterTitle.replaceAll(strip, '');
       final String chapterUrlRaw =
           RuleEngine.extract(block, detailRule.chapterUrl, vars: vars) ?? '';
       final String chapterUrl = chapterUrlRaw.isEmpty
           ? url
-          : RuleEngine.absolute(rule.home, chapterUrlRaw);
+          : RuleEngine.absolute(
+              rule.home,
+              detailRule.chapterUrlPrefix.isEmpty
+                  ? chapterUrlRaw
+                  // 前缀模板里可用 {id} 指代书本身的 rawId。
+                  : '${detailRule.chapterUrlPrefix.replaceAll('{id}', book.rawId)}'
+                        '$chapterUrlRaw',
+            );
       chapters.add(
         Chapter(
           id: chapterId,
@@ -231,17 +264,36 @@ class DynamicSource extends ContentSource {
       'keyword': Uri.encodeQueryComponent(book.title),
       'keyword|raw': book.title,
     };
-    final String pageUrl = playRule.url.isEmpty
-        ? (chapter.url ?? book.sourceUrl)
-        : RuleEngine.absolute(rule.home, RuleEngine.fill(playRule.url, vars));
-    if (pageUrl.isEmpty) throw Exception('没有可请求的播放页地址');
-
-    final String text = await _http.getText(
-      Uri.parse(pageUrl),
-      extraHeaders: <String, String>{..._headers, 'Referer': pageUrl},
-    );
-
+    // audio 规则是只含 {chapterUrl} 的模板：章节地址本身就是音频地址，
+    // 不用再请求一次页面（播客 enclosure、IA 直链这类）。
+    final bool directAudio =
+        !playRule.audio.startsWith(r'\$') &&
+        !playRule.audio.startsWith('regex:') &&
+        playRule.audio.contains('{chapterUrl}');
     String? audio;
+    if (directAudio) {
+      audio = RuleEngine.fill(playRule.audio, vars);
+    }
+
+    final String pageUrl = directAudio
+        ? ''
+        : (playRule.url.isEmpty
+              ? (chapter.url ?? book.sourceUrl)
+              : RuleEngine.absolute(
+                  rule.home,
+                  RuleEngine.fill(playRule.url, vars),
+                ));
+    if (!directAudio && pageUrl.isEmpty) {
+      throw Exception('没有可请求的播放页地址');
+    }
+
+    final String text = directAudio
+        ? ''
+        : await _http.getText(
+            Uri.parse(pageUrl),
+            extraHeaders: <String, String>{..._headers, 'Referer': pageUrl},
+          );
+
     if (playRule.audio.startsWith(r'$')) {
       try {
         final dynamic value = RuleEngine.path(jsonDecode(text), playRule.audio);

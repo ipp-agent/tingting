@@ -11,6 +11,7 @@ import 'podcast_source.dart';
 import 'qtfm_source.dart';
 import 'rss_source.dart';
 import 'source.dart';
+import 'tingshuwang_source.dart';
 import 'webdav_source.dart';
 import 'ximalaya_source.dart';
 
@@ -35,6 +36,7 @@ class SourceRegistry {
             MacCmsSource(tingvipSite),
             MacCmsSource(tongdianhuaSite),
             MacCmsSource(qmtswSite),
+            TingshuwangSource(),
             WebDavSource(),
             LocalSource(),
           ];

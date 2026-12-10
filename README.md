@@ -26,7 +26,7 @@
 
 拾音听书把「内容」和「客户端」拆成两层：客户端只负责发现、目录、播放、书架这些通用能力，所有书籍和音频都由实现了 `ContentSource` 接口的数据源提供。新增一个站点，只需要写一个数据源类并在注册表里加一行，界面和播放链路都不用改。
 
-内置 17 个数据源，覆盖三类来源：
+内置 18 个数据源，覆盖三类来源：
 
 | 来源类型 | 说明 | 例子 |
 |---|---|---|
@@ -87,12 +87,14 @@
 | 好看听书网 | MacCMS 网页解析（`tongdianhua.com`） | 搜索 · 分类 · 目录 · 链接导入 | m4a 直链 |
 | 酷书网 | MacCMS 网页解析（`tingvip.com`） | 分类 · 目录 · 链接导入 | m4a 直链 |
 | 全民听书 | MacCMS 网页解析（`qmtsw.com`） | 分类 · 目录 · 链接导入 | m4a 直链 |
+| 听书网 | EmpireCMS 网页解析（`m.tingshuwang.cc`） | 搜索 · 分类 · 目录 · 链接导入 | mp3 直链 |
 | WebDAV / NAS | WebDAV `PROPFIND`，每个目录一本书 | 目录 | 直链 |
 | 本地音频 | 扫描本机目录，每个文件夹一本书 | 目录 | 本地文件 |
 
 几点说明：
 
 - 三个 MacCMS 站共用一套模板，因此由**一个可配置数据源**（`lib/sources/maccms_source.dart`）实现，站点差异只体现在 URL 前缀与分类编号上。酷书网、全民听书的站内搜索被 WAF 拦截，只提供分类浏览，应用会自动隐藏搜索入口。
+- 听书网是 EmpireCMS 模板，路径与 MacCMS 不同（`/book/{拼音}/` + `/book/{拼音}/{id}.html`，音频在 `videourl` 配置里），单独实现在 `lib/sources/tingshuwang_source.dart`。它的章节列表是从新到旧排的，解析后按 id 升序重排，避免整本书倒着播。
 - 哔哩哔哩可在设置里填自己的 `SESSDATA`，用于读取自己账号已有的清晰度；不填也能正常使用公开内容。
 - 移动端访问本地目录受 Android 分区存储与权限限制，能读到哪些目录取决于系统授权；跨设备听书更推荐 WebDAV。
 - 网页解析类数据源转载公开内容、音频多托管于各平台 CDN，**站点改版或下线属正常现象**；解析失败时该源返回空结果而不是抛异常，应用会提示不可用。
@@ -242,7 +244,7 @@ class MySource extends ContentSource {
 
 ```bash
 flutter analyze   # 应为 No issues found
-flutter test      # 44 个用例
+flutter test      # 53 个用例
 ```
 
 | 文件 | 用例数 | 覆盖内容 |
@@ -250,6 +252,7 @@ flutter test      # 44 个用例
 | `test/widget_test.dart` | 10 | 数据源解析：红果链接、WBI 签名、喜马拉雅、酷我、蜻蜓FM、猫耳FM、LibriVox、网易云电台 |
 | `test/core_logic_test.dart` | 11 | 链接抽取、自然排序、HTML 实体、GBK/GB2312 探测、历史记录落盘与旧格式兼容 |
 | `test/maccms_source_test.dart` | 12 | MacCMS 列表 / 目录 / 音频直链 / 链接导入，三个站点通用 |
+| `test/tingshuwang_source_test.dart` | 9 | 听书网列表 / 章节排序 / 音频直链 / 链接导入 |
 | `test/design_preview_test.dart` | 11 | 界面渲染与截图 |
 
 连真实接口的端到端检查需要网络，因此单独放在 `tools/` 下，不参与 CI 与默认测试：

@@ -12,12 +12,16 @@ class Playable {
   /// 直播流：没有总时长、不能拖动进度，进度也不写进历史记录。
   final bool live;
 
+  /// 这一集是从本地缓存播放的（播放页据此显示「缓存」标记）。
+  final bool cached;
+
   const Playable({
     required this.kind,
     required this.url,
     this.headers = const <String, String>{},
     this.mimeType,
     this.live = false,
+    this.cached = false,
   });
 
   Map<String, dynamic> toJson() => <String, dynamic>{
@@ -26,6 +30,7 @@ class Playable {
     'headers': headers,
     'mimeType': mimeType,
     'live': live,
+    'cached': cached,
   };
 
   factory Playable.fromJson(Map<String, dynamic> json) => Playable(
@@ -36,6 +41,7 @@ class Playable {
     ),
     mimeType: json['mimeType'] as String?,
     live: json['live'] as bool? ?? false,
+    cached: json['cached'] as bool? ?? false,
   );
 }
 

@@ -93,14 +93,16 @@ class CachedBook {
 /// * 文件名带内容哈希，中文 / 特殊字符 ID 清洗后也不会撞名；
 /// * 超过 [maxBytes] 时按最旧的书整本回收，避免写满磁盘。
 class AudioCache extends ChangeNotifier {
-  AudioCache._(this._root, this._indexFile, this._http, this.maxBytes);
+  AudioCache._(this._root, this._indexFile, this._http, this._maxBytes);
 
   static const int defaultMaxBytes = 2 * 1024 * 1024 * 1024;
 
   final Directory _root;
   final File _indexFile;
   final AppHttpClient _http;
-  final int maxBytes;
+
+  int _maxBytes;
+  int get maxBytes => _maxBytes;
 
   final Map<String, CachedChapter> _entries = <String, CachedChapter>{};
   final Map<String, String> _bookTitles = <String, String>{};
@@ -116,6 +118,7 @@ class AudioCache extends ChangeNotifier {
   Future<void> _writeChain = Future<void>.value();
 
   bool _loaded = false;
+  bool _disposed = false;
 
   /// 测试与界面预览用：临时目录 + 不读磁盘索引。
   static AudioCache inMemory({int maxBytes = defaultMaxBytes}) {
@@ -318,7 +321,7 @@ class AudioCache extends ChangeNotifier {
       _bookCovers[book.id] = book.coverUrl;
       await _pruneToQuota();
       await _persist();
-      notifyListeners();
+      _notify();
       return true;
     } catch (error) {
       debugPrint('缓存失败 ${chapter.title}：$error');
@@ -345,7 +348,7 @@ class AudioCache extends ChangeNotifier {
       if (file.existsSync()) await file.delete();
     }
     await _persist();
-    notifyListeners();
+    _notify();
   }
 
   Future<void> removeBook(String bookId) async {
@@ -368,7 +371,7 @@ class AudioCache extends ChangeNotifier {
       }
     }
     await _persist();
-    notifyListeners();
+    _notify();
   }
 
   Future<void> clear() async {
@@ -386,35 +389,58 @@ class AudioCache extends ChangeNotifier {
       }
     }
     await _persist();
-    notifyListeners();
+    _notify();
   }
 
-  /// 超出配额时按「最久没更新」整本回收，直到降到 80% 以下。
+  /// 调整上限（单位 byte，0 表示不限），立即按新额度清理一次。
+  Future<void> setLimit(int bytes) async {
+    _maxBytes = bytes < 0 ? 0 : bytes;
+    await _pruneToQuota();
+    await _persist();
+    _notify();
+  }
+
+  /// 超出配额时按「最久没缓存的那一集」逐条回收，直到降到 80% 以下。
   Future<void> _pruneToQuota() async {
-    if (maxBytes <= 0 || totalBytes <= maxBytes) return;
-    final int target = (maxBytes * 0.8).round();
-    // books 是「新的在前」，回收要从最旧的开始，别把刚存进去的删了。
-    for (final CachedBook book in books.reversed) {
+    if (_maxBytes <= 0 || totalBytes <= _maxBytes) return;
+    final int target = (_maxBytes * 0.8).round();
+    final List<CachedChapter> oldest = _entries.values.toList()
+      ..sort(
+        (CachedChapter a, CachedChapter b) => a.savedAt.compareTo(b.savedAt),
+      );
+    for (final CachedChapter chapter in oldest) {
       if (totalBytes <= target) break;
-      for (final CachedChapter chapter in book.chapters) {
-        final String key = _key(book.bookId, chapter.chapterId);
-        _entries.remove(key);
-        _present.remove(key);
-        final File file = File(
-          '${_root.path}/${_dirOf(chapter.bookId)}/${chapter.fileName}',
+      final String key = _key(chapter.bookId, chapter.chapterId);
+      _entries.remove(key);
+      _present.remove(key);
+      final File file = File(
+        '${_root.path}/${_dirOf(chapter.bookId)}/${chapter.fileName}',
+      );
+      try {
+        if (file.existsSync()) await file.delete();
+      } catch (_) {}
+      // 这本书已经没有任何缓存时，把空目录也一起收掉。
+      final bool bookHasLeft = _entries.values.any(
+        (CachedChapter item) => item.bookId == chapter.bookId,
+      );
+      if (!bookHasLeft) {
+        _bookTitles.remove(chapter.bookId);
+        _bookCovers.remove(chapter.bookId);
+        final Directory dir = Directory(
+          '${_root.path}/${_dirOf(chapter.bookId)}',
         );
         try {
-          if (file.existsSync()) await file.delete();
+          if (dir.existsSync()) await dir.delete(recursive: true);
         } catch (_) {}
       }
-      _bookTitles.remove(book.bookId);
-      _bookCovers.remove(book.bookId);
-      final Directory dir = Directory('${_root.path}/${_dirOf(book.bookId)}');
-      try {
-        if (dir.existsSync()) await dir.delete(recursive: true);
-      } catch (_) {}
     }
   }
+
+  /// 已缓存的章节 id 集合，供「手动缓存」列表打勾用。
+  Set<String> cachedChapterIds(String bookId) => <String>{
+    for (final CachedChapter item in _entries.values)
+      if (item.bookId == bookId) item.chapterId,
+  };
 
   /// 串行 + 原子写索引：先写 `.tmp` 再 rename，避免写到一半被读到。
   Future<void> _persist() {
@@ -439,8 +465,15 @@ class AudioCache extends ChangeNotifier {
     return _writeChain;
   }
 
+  /// 控制器可能在异步任务（例如调整上限后的清理）跑完前就被释放。
+  void _notify() {
+    if (_disposed) return;
+    notifyListeners();
+  }
+
   @override
   void dispose() {
+    _disposed = true;
     _http.close();
     super.dispose();
   }

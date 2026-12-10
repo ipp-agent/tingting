@@ -1,5 +1,7 @@
 package com.tinghu.tingshu_app
 
+import android.app.Notification
+import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.content.Context
 import android.content.Intent
@@ -24,6 +26,8 @@ class MainActivity : AudioServiceActivity() {
 
     private val channelName = "com.tinghu.tingshu_app/notifications"
     private val permissionRequestCode = 4101
+    private val TEST_CHANNEL_ID = "com.tinghu.tingshu_app.audio"
+    private val TEST_NOTIFICATION_ID = 9001
     private var pendingResult: MethodChannel.Result? = null
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
@@ -37,6 +41,7 @@ class MainActivity : AudioServiceActivity() {
                         openNotificationSettings()
                         result.success(null)
                     }
+                    "showTest" -> result.success(showTestNotification())
                     else -> result.notImplemented()
                 }
             }
@@ -82,6 +87,38 @@ class MainActivity : AudioServiceActivity() {
             pendingResult?.success(areNotificationsEnabled())
             pendingResult = null
         }
+    }
+
+    /** 发一条测试通知：用来区分"权限 / 渠道被关"与"播放服务没起来"。 */
+    private fun showTestNotification(): Boolean {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            ContextCompat.checkSelfPermission(
+                this,
+                android.Manifest.permission.POST_NOTIFICATIONS,
+            ) != PackageManager.PERMISSION_GRANTED
+        ) {
+            return false
+        }
+        val manager = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+        val builder = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            val channel = NotificationChannel(
+                TEST_CHANNEL_ID,
+                "播放控制",
+                NotificationManager.IMPORTANCE_LOW,
+            )
+            manager.createNotificationChannel(channel)
+            Notification.Builder(this, TEST_CHANNEL_ID)
+        } else {
+            Notification.Builder(this)
+        }
+        val notification = builder
+            .setContentTitle("拾音听书")
+            .setContentText("通知正常，播放时会在这里显示控制卡片")
+            .setSmallIcon(applicationInfo.icon)
+            .setAutoCancel(true)
+            .build()
+        manager.notify(TEST_NOTIFICATION_ID, notification)
+        return true
     }
 
     private fun openNotificationSettings() {

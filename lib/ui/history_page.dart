@@ -9,9 +9,63 @@ import 'book_detail_page.dart';
 import 'theme.dart';
 import 'widgets.dart';
 
+/// 历史列表的排序方式。
+enum HistorySort { recent, title, source, progress }
+
 /// 「历史」页：最近听过什么、听到哪一集，滑动即可删除。
-class HistoryPage extends StatelessWidget {
+class HistoryPage extends StatefulWidget {
   const HistoryPage({super.key});
+
+  @override
+  State<HistoryPage> createState() => _HistoryPageState();
+}
+
+class _HistoryPageState extends State<HistoryPage> {
+  HistorySort _sort = HistorySort.recent;
+
+  String get _sortLabel {
+    switch (_sort) {
+      case HistorySort.recent:
+        return '最近播放';
+      case HistorySort.title:
+        return '书名';
+      case HistorySort.source:
+        return '来源';
+      case HistorySort.progress:
+        return '播放进度';
+    }
+  }
+
+  List<LibraryEntry> _sorted(List<LibraryEntry> entries, AppController app) {
+    final List<LibraryEntry> list = List<LibraryEntry>.of(entries);
+    switch (_sort) {
+      case HistorySort.recent:
+        list.sort(
+          (LibraryEntry a, LibraryEntry b) =>
+              b.updatedAt.compareTo(a.updatedAt),
+        );
+      case HistorySort.title:
+        list.sort(
+          (LibraryEntry a, LibraryEntry b) =>
+              a.book.title.compareTo(b.book.title),
+        );
+      case HistorySort.source:
+        list.sort((LibraryEntry a, LibraryEntry b) {
+          final String left =
+              app.sourceOf(a.book.sourceId)?.name ?? a.book.sourceId;
+          final String right =
+              app.sourceOf(b.book.sourceId)?.name ?? b.book.sourceId;
+          final int bySource = left.compareTo(right);
+          return bySource != 0 ? bySource : b.updatedAt.compareTo(a.updatedAt);
+        });
+      case HistorySort.progress:
+        list.sort(
+          (LibraryEntry a, LibraryEntry b) =>
+              (b.progress ?? 0).compareTo(a.progress ?? 0),
+        );
+    }
+    return list;
+  }
 
   Future<void> _open(BuildContext context, Book book) async {
     final Book detailed = await AppScope.of(context).openBook(book);
@@ -53,7 +107,7 @@ class HistoryPage extends StatelessWidget {
     return AnimatedBuilder(
       animation: app.library,
       builder: (BuildContext context, Widget? child) {
-        final List<LibraryEntry> entries = app.library.history;
+        final List<LibraryEntry> entries = _sorted(app.library.history, app);
         return SafeArea(
           bottom: false,
           child: Column(
@@ -65,10 +119,42 @@ class HistoryPage extends StatelessWidget {
                 leading: const NavDrawerButton(),
                 action: entries.isEmpty
                     ? null
-                    : TextButton.icon(
-                        onPressed: () => _clear(context),
-                        icon: const Icon(Icons.delete_sweep_outlined, size: 18),
-                        label: const Text('清空'),
+                    : Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: <Widget>[
+                          PopupMenuButton<HistorySort>(
+                            tooltip: '排序：$_sortLabel',
+                            initialValue: _sort,
+                            onSelected: (HistorySort value) =>
+                                setState(() => _sort = value),
+                            itemBuilder: (BuildContext context) =>
+                                <PopupMenuEntry<HistorySort>>[
+                                  for (final HistorySort value
+                                      in HistorySort.values)
+                                    PopupMenuItem<HistorySort>(
+                                      value: value,
+                                      child: Text(switch (value) {
+                                        HistorySort.recent => '最近播放',
+                                        HistorySort.title => '书名',
+                                        HistorySort.source => '来源',
+                                        HistorySort.progress => '播放进度',
+                                      }),
+                                    ),
+                                ],
+                            child: const Padding(
+                              padding: EdgeInsets.all(10),
+                              child: Icon(Icons.sort_rounded, size: 20),
+                            ),
+                          ),
+                          TextButton.icon(
+                            onPressed: () => _clear(context),
+                            icon: const Icon(
+                              Icons.delete_sweep_outlined,
+                              size: 18,
+                            ),
+                            label: const Text('清空'),
+                          ),
+                        ],
                       ),
               ),
               Expanded(

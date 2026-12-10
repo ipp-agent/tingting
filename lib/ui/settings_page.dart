@@ -1,11 +1,14 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../app_info.dart';
+import '../services/app_controller.dart';
+import '../services/background_audio.dart';
 import '../services/notification_permission.dart';
 import '../services/settings_store.dart';
 import '../sources/source.dart';
 import 'app_scope.dart';
 import 'book_detail_page.dart';
+import 'cache_page.dart';
 import 'import_dialog.dart';
 import 'launch_utils.dart';
 import 'theme.dart';
@@ -168,6 +171,11 @@ class _SettingsPageState extends State<SettingsPage> {
               ],
             ),
             _section(
+              title: '缓存',
+              subtitle: '自动缓存、空间上限与清理',
+              children: const <Widget>[_CacheSettings()],
+            ),
+            _section(
               title: '播放通知',
               subtitle: '通知栏与锁屏的播放控制依赖系统通知权限',
               children: const <Widget>[_NotificationTile()],
@@ -309,7 +317,7 @@ class _SettingsPageState extends State<SettingsPage> {
                   child: Text(
                     '本应用不内置任何音频内容，只负责播放与数据源管理。'
                     '请只接入你有权访问的内容，并遵守各站点的服务条款。'
-                    '红果数据源不解密、不绕过 VIP / DRM。',
+                    '需要登录或付费的内容会跳转官方页面，不做解密或绕过。',
                     style: theme.textTheme.bodySmall!.copyWith(
                       color: scheme.onSurfaceVariant,
                       height: 1.7,
@@ -454,6 +462,14 @@ class _NotificationTileState extends State<_NotificationTile> {
     setState(() => _enabled = enabled);
   }
 
+  Future<void> _sendTest() async {
+    final bool ok = await NotificationPermission.showTest();
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text(ok ? '已发送测试通知，看看通知栏有没有' : '发送失败：通知权限或渠道被系统关闭')),
+    );
+  }
+
   Future<void> _request() async {
     setState(() => _asking = true);
     await NotificationPermission.request();
@@ -486,19 +502,28 @@ class _NotificationTileState extends State<_NotificationTile> {
         ),
       ),
       title: Text('允许通知', style: theme.textTheme.titleSmall),
-      subtitle: Text(
-        enabled ? '已开启，播放时会在通知栏和锁屏显示控制卡片' : '未开启，通知栏不会显示播放控制；部分系统还会限制后台播放',
-        style: theme.textTheme.bodySmall!.copyWith(
-          color: scheme.onSurfaceVariant,
-        ),
+      subtitle: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: <Widget>[
+          Text(
+            enabled ? '已开启，播放时会在通知栏和锁屏显示控制卡片' : '未开启，通知栏不会显示播放控制；部分系统还会限制后台播放',
+            style: theme.textTheme.bodySmall!.copyWith(
+              color: scheme.onSurfaceVariant,
+            ),
+          ),
+          const SizedBox(height: 4),
+          Text(
+            '播放服务：${BackgroundAudioStatus.summary}',
+            style: theme.textTheme.bodySmall!.copyWith(
+              color: BackgroundAudioStatus.ready
+                  ? scheme.onSurfaceVariant
+                  : scheme.error,
+            ),
+          ),
+        ],
       ),
       trailing: enabled
-          ? Text(
-              '已开启',
-              style: theme.textTheme.labelMedium!.copyWith(
-                color: scheme.primary,
-              ),
-            )
+          ? TextButton(onPressed: _sendTest, child: const Text('测试通知'))
           : Row(
               mainAxisSize: MainAxisSize.min,
               children: <Widget>[
@@ -513,6 +538,124 @@ class _NotificationTileState extends State<_NotificationTile> {
                 ),
               ],
             ),
+    );
+  }
+}
+
+/// 缓存设置：自动缓存开关、预取集数、空间上限、当前占用。
+class _CacheSettings extends StatelessWidget {
+  const _CacheSettings();
+
+  Future<void> _pickCount(BuildContext context, AppController app) async {
+    final int? picked = await showDialog<int>(
+      context: context,
+      builder: (BuildContext context) => SimpleDialog(
+        title: const Text('自动缓存集数'),
+        children: <Widget>[
+          for (final int value in <int>[1, 3, 5, 10, 20])
+            SimpleDialogOption(
+              onPressed: () => Navigator.pop(context, value),
+              child: Text('$value 集'),
+            ),
+        ],
+      ),
+    );
+    if (picked != null) await app.settings.setAutoCacheCount(picked);
+  }
+
+  Future<void> _pickLimit(BuildContext context, AppController app) async {
+    final int? picked = await showDialog<int>(
+      context: context,
+      builder: (BuildContext context) => SimpleDialog(
+        title: const Text('缓存空间上限'),
+        children: <Widget>[
+          for (final MapEntry<String, int> item in <String, int>{
+            '512 MB': 512,
+            '1 GB': 1024,
+            '2 GB': 2048,
+            '4 GB': 4096,
+            '不限制': 0,
+          }.entries)
+            SimpleDialogOption(
+              onPressed: () => Navigator.pop(context, item.value),
+              child: Text(item.key),
+            ),
+        ],
+      ),
+    );
+    if (picked != null) await app.settings.setCacheLimitMb(picked);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final AppController app = AppScope.of(context);
+    final ThemeData theme = Theme.of(context);
+    final ColorScheme scheme = theme.colorScheme;
+    return AnimatedBuilder(
+      animation: Listenable.merge(<Listenable>[app.settings, app.cache]),
+      builder: (BuildContext context, Widget? child) {
+        final int limitMb = app.settings.cacheLimitMb;
+        final String limit = limitMb == 0
+            ? '不限制'
+            : limitMb % 1024 == 0
+            ? '${limitMb ~/ 1024} GB'
+            : '$limitMb MB';
+        return Column(
+          children: <Widget>[
+            SwitchListTile(
+              value: app.settings.autoCache,
+              onChanged: app.settings.setAutoCache,
+              title: Text('自动缓存', style: theme.textTheme.titleSmall),
+              subtitle: Text(
+                '播放时缓存当前集，并预取后续 ${app.settings.autoCacheCount} 集',
+                style: theme.textTheme.bodySmall!.copyWith(
+                  color: scheme.onSurfaceVariant,
+                ),
+              ),
+            ),
+            ListTile(
+              title: Text('预取集数', style: theme.textTheme.titleSmall),
+              subtitle: Text(
+                '${app.settings.autoCacheCount} 集（含当前集）',
+                style: theme.textTheme.bodySmall!.copyWith(
+                  color: scheme.onSurfaceVariant,
+                ),
+              ),
+              trailing: const Icon(Icons.chevron_right_rounded),
+              onTap: () => _pickCount(context, app),
+            ),
+            ListTile(
+              title: Text('空间上限', style: theme.textTheme.titleSmall),
+              subtitle: Text(
+                '$limit，超出后按最久远的缓存逐条清理',
+                style: theme.textTheme.bodySmall!.copyWith(
+                  color: scheme.onSurfaceVariant,
+                ),
+              ),
+              trailing: const Icon(Icons.chevron_right_rounded),
+              onTap: () => _pickLimit(context, app),
+            ),
+            ListTile(
+              title: Text('已用空间', style: theme.textTheme.titleSmall),
+              subtitle: Text(
+                '${app.cache.books.length} 本 · ${formatBytes(app.cache.totalBytes)}',
+                style: theme.textTheme.bodySmall!.copyWith(
+                  color: scheme.onSurfaceVariant,
+                ),
+              ),
+              trailing: TextButton(
+                onPressed: () => Navigator.push(
+                  context,
+                  MaterialPageRoute<void>(
+                    builder: (BuildContext context) => const CachePage(),
+                  ),
+                ),
+                child: const Text('管理'),
+              ),
+            ),
+          ],
+        );
+      },
     );
   }
 }

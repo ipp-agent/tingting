@@ -6,6 +6,7 @@ import 'package:just_audio_background/just_audio_background.dart';
 
 import 'app.dart';
 import 'services/app_controller.dart';
+import 'services/background_audio.dart';
 import 'services/notification_permission.dart';
 
 /// 后台播放与通知栏媒体控制。
@@ -21,11 +22,14 @@ Future<void> _initBackgroundAudio() async {
       androidNotificationChannelName: '播放控制',
       androidNotificationChannelDescription: '在通知栏和锁屏上控制播放',
       androidNotificationIcon: 'mipmap/ic_launcher',
-      androidStopForegroundOnPause: true,
+      // 暂停时保留通知（默认会退出前台并移除，用户会以为"没有通知"）。
+      androidStopForegroundOnPause: false,
       androidNotificationOngoing: false,
     );
+    BackgroundAudioStatus.markReady();
   } catch (error) {
     // 初始化失败不应该阻止应用启动，前台播放不受影响。
+    BackgroundAudioStatus.markFailed(error);
     debugPrint('后台播放初始化失败：$error');
   }
 }

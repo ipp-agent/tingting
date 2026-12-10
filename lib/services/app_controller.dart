@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -53,7 +54,9 @@ class AppController extends ChangeNotifier {
     final player = PlayerService(initialSpeed: settings.speed);
     final registry = SourceRegistry();
     registry.configure(settings.context);
-    final AudioCache cache = await AudioCache.create();
+    final AudioCache cache = await AudioCache.create(
+      maxBytes: settings.cacheLimitMb * 1024 * 1024,
+    );
     return AppController._(
       settings: settings,
       library: library,
@@ -95,6 +98,10 @@ class AppController extends ChangeNotifier {
   /// 播放请求序号：快速连点 / 自动连播与手动点击重叠时，只认最后一次。
   int _playRequestId = 0;
 
+  /// 自动缓存批次号：切书 / 切集会作废上一批预取，避免后台任务互相打架。
+  int _warmToken = 0;
+  int _cacheLimitMb = -1;
+
   List<ContentSource> get sources => registry.sources;
 
   List<ContentSource> get enabledSources => registry.sources
@@ -105,6 +112,10 @@ class AppController extends ChangeNotifier {
 
   void _onSettingsChanged() {
     registry.configure(settings.context);
+    if (_cacheLimitMb != settings.cacheLimitMb) {
+      _cacheLimitMb = settings.cacheLimitMb;
+      unawaited(cache.setLimit(settings.cacheLimitMb * 1024 * 1024));
+    }
     if ((settings.speed - _appliedSpeed).abs() > 0.001) {
       _appliedSpeed = settings.speed;
       player.setSpeed(settings.speed);
@@ -310,6 +321,7 @@ class AppController extends ChangeNotifier {
             kind: PlayableKind.audio,
             url: Uri.file(cachedPath).toString(),
             mimeType: 'audio/mpeg',
+            cached: true,
           )
         : await source.resolve(book, chapter);
     if (requestId != _playRequestId) return null;
@@ -329,7 +341,44 @@ class AppController extends ChangeNotifier {
     if (!played && playable.kind == PlayableKind.external) {
       return playable.url;
     }
+    if (played) _maybeAutoCache(book, chapter);
     return null;
+  }
+
+  /// 播放时按「当前集 + 之后 N 集」预取。
+  ///
+  /// 每次播放都重新计算窗口：已经在缓存里的直接跳过，所以切到下一集时
+  /// 只会补上窗口里还缺的那几集，不会重复下载。
+  void _maybeAutoCache(Book book, Chapter chapter) {
+    if (!settings.autoCache || player.isLive) return;
+    final List<Chapter> window = autoCacheWindow(book, chapter);
+    if (window.isEmpty) return;
+    final int token = ++_warmToken;
+    unawaited(() async {
+      for (final Chapter item in window) {
+        if (token != _warmToken) return;
+        if (cache.has(book.id, item.id)) continue;
+        try {
+          await cacheChapter(book, item);
+        } catch (_) {
+          // 某集失败不影响后面的预取。
+        }
+      }
+    }());
+  }
+
+  /// 自动缓存的窗口：当前集 + 之后 N-1 集（N 为设置里的预取集数）。
+  @visibleForTesting
+  List<Chapter> autoCacheWindow(Book book, Chapter chapter) {
+    final int index = book.chapters.indexWhere(
+      (Chapter item) => item.id == chapter.id,
+    );
+    if (index < 0) return const <Chapter>[];
+    final int end = math.min(
+      book.chapters.length,
+      index + settings.autoCacheCount,
+    );
+    return book.chapters.sublist(index, end);
   }
 
   /// 缓存一集。已缓存直接返回 true；直播 / HLS 返回 false。

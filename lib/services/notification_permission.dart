@@ -31,6 +31,15 @@ class NotificationPermission {
     }
   }
 
+  /// 发一条测试通知，验证通道与权限是否真的通了。
+  static Future<bool> showTest() async {
+    try {
+      return await _channel.invokeMethod<bool>('showTest') ?? false;
+    } catch (_) {
+      return false;
+    }
+  }
+
   static Future<void> openSettings() async {
     try {
       await _channel.invokeMethod<void>('openSettings');

@@ -22,6 +22,9 @@ class SettingsStore extends ChangeNotifier {
   static const String _kSpeed = 'playback_speed';
   static const String _kThemeMode = 'theme_mode';
   static const String _kAutoPlayNext = 'auto_play_next';
+  static const String _kAutoCache = 'auto_cache';
+  static const String _kAutoCacheCount = 'auto_cache_count';
+  static const String _kCacheLimitMb = 'cache_limit_mb';
 
   late String biliSessData;
   late List<String> customFeeds;
@@ -38,6 +41,15 @@ class SettingsStore extends ChangeNotifier {
   /// 一集播完后自动播放下一集。
   late bool autoPlayNext;
 
+  /// 播放时自动缓存（当前集 + 后续若干集）。
+  late bool autoCache;
+
+  /// 自动缓存向前预取的集数（1–20）。
+  late int autoCacheCount;
+
+  /// 缓存空间上限（MB），0 表示不限制。
+  late int cacheLimitMb;
+
   void _load() {
     biliSessData = _prefs.getString(_kBiliCookie) ?? '';
     customFeeds = _decodeList(_prefs.getString(_kCustomFeeds));
@@ -49,6 +61,9 @@ class SettingsStore extends ChangeNotifier {
     speed = _prefs.getDouble(_kSpeed) ?? 1.0;
     themeMode = _prefs.getString(_kThemeMode) ?? 'system';
     autoPlayNext = _prefs.getBool(_kAutoPlayNext) ?? true;
+    autoCache = _prefs.getBool(_kAutoCache) ?? true;
+    autoCacheCount = _prefs.getInt(_kAutoCacheCount) ?? 3;
+    cacheLimitMb = _prefs.getInt(_kCacheLimitMb) ?? 2048;
   }
 
   static List<String> _decodeList(String? value) {
@@ -116,6 +131,24 @@ class SettingsStore extends ChangeNotifier {
     if (themeMode == value) return;
     themeMode = value;
     await _prefs.setString(_kThemeMode, value);
+    notifyListeners();
+  }
+
+  Future<void> setAutoCache(bool value) async {
+    autoCache = value;
+    await _prefs.setBool(_kAutoCache, value);
+    notifyListeners();
+  }
+
+  Future<void> setAutoCacheCount(int value) async {
+    autoCacheCount = value.clamp(1, 20);
+    await _prefs.setInt(_kAutoCacheCount, autoCacheCount);
+    notifyListeners();
+  }
+
+  Future<void> setCacheLimitMb(int value) async {
+    cacheLimitMb = value < 0 ? 0 : value;
+    await _prefs.setInt(_kCacheLimitMb, cacheLimitMb);
     notifyListeners();
   }
 

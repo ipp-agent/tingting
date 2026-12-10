@@ -1,6 +1,5 @@
 import '../models.dart';
 import 'bilibili_source.dart';
-import 'hongguo_source.dart';
 import 'kuwo_source.dart';
 import 'librivox_source.dart';
 import 'local_source.dart';
@@ -24,7 +23,6 @@ class SourceRegistry {
           <ContentSource>[
             RadioSource(),
             BilibiliSource(),
-            HongguoSource(),
             XimalayaSource(),
             KuwoSource(),
             QtfmSource(),

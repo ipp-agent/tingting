@@ -6,6 +6,7 @@ import '../models.dart';
 import '../services/app_controller.dart';
 import '../services/text_utils.dart';
 import 'app_scope.dart';
+import 'cache_page.dart';
 import 'launch_utils.dart';
 import 'theme.dart';
 import 'widgets.dart';
@@ -175,6 +176,66 @@ class PlayerPage extends StatelessWidget {
     }
   }
 
+  Future<void> _showMoreSheet(BuildContext context) async {
+    final AppController app = AppScope.of(context);
+    final Book? book = app.player.book;
+    if (book == null) return;
+    await showModalBottomSheet<void>(
+      context: context,
+      showDragHandle: true,
+      builder: (BuildContext sheetContext) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: <Widget>[
+            if (book.sourceUrl.isNotEmpty)
+              ListTile(
+                leading: const Icon(Icons.open_in_new_rounded),
+                title: const Text('打开来源页面'),
+                subtitle: const Text('在浏览器里查看原始页面'),
+                onTap: () {
+                  Navigator.pop(sheetContext);
+                  launchExternal(context, book.sourceUrl);
+                },
+              ),
+            ListTile(
+              leading: const Icon(Icons.queue_music_rounded),
+              title: const Text('待播放列表'),
+              onTap: () {
+                Navigator.pop(sheetContext);
+                _showQueue(context);
+              },
+            ),
+            ListTile(
+              leading: const Icon(Icons.download_done_rounded),
+              title: const Text('缓存'),
+              subtitle: Text(
+                '已缓存 ${app.cache.cachedChapterIds(book.id).length} 集',
+              ),
+              onTap: () {
+                Navigator.pop(sheetContext);
+                _showCacheSheet(context);
+              },
+            ),
+            ListTile(
+              leading: const Icon(Icons.download_for_offline_outlined),
+              title: const Text('缓存管理'),
+              onTap: () {
+                Navigator.pop(sheetContext);
+                Navigator.push(
+                  context,
+                  MaterialPageRoute<void>(
+                    builder: (BuildContext context) => const CachePage(),
+                  ),
+                );
+              },
+            ),
+            const SizedBox(height: 8),
+          ],
+        ),
+      ),
+    );
+  }
+
   Future<void> _showCacheSheet(BuildContext context) async {
     final AppController app = AppScope.of(context);
     final Book? book = app.player.book;
@@ -186,104 +247,172 @@ class PlayerPage extends StatelessWidget {
       return;
     }
 
-    final int missing = book.chapters
-        .where((Chapter item) => !app.cache.has(book.id, item.id))
-        .length;
-    double progress = 0;
+    final Set<String> cached = app.cache.cachedChapterIds(book.id);
+    final Set<String> selected = <String>{
+      if (!cached.contains(chapter.id)) chapter.id,
+    };
     bool busy = false;
-    String status = '';
+    int done = 0;
+    int total = 0;
 
     await showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
+      showDragHandle: true,
       builder: (BuildContext sheetContext) => StatefulBuilder(
         builder: (BuildContext context, StateSetter setSheetState) {
-          final bool cached = app.cache.has(book.id, chapter.id);
-          return _SheetScaffold(
-            title: '缓存',
-            subtitle: '下载到本地后断网也能听，可在「缓存管理」里清理',
+          final int missing = book.chapters
+              .where((Chapter item) => !cached.contains(item.id))
+              .length;
+          return SizedBox(
+            height: MediaQuery.of(context).size.height * 0.72,
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: <Widget>[
-                Text(
-                  cached ? '本集已缓存：${chapter.title}' : '本集未缓存：${chapter.title}',
-                  style: Theme.of(context).textTheme.bodyMedium,
-                ),
-                const SizedBox(height: 4),
-                Text(
-                  missing == 0 ? '整本已全部缓存' : '整本还有 $missing 集未缓存',
-                  style: Theme.of(context).textTheme.bodySmall,
-                ),
-                if (busy) ...<Widget>[
-                  const SizedBox(height: 16),
-                  LinearProgressIndicator(
-                    value: progress > 0 ? progress : null,
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(20, 0, 20, 8),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: <Widget>[
+                      Text('缓存', style: Theme.of(context).textTheme.titleLarge),
+                      const SizedBox(height: 4),
+                      Text(
+                        missing == 0
+                            ? '整本已缓存，共 ${cached.length} 集'
+                            : '勾选要缓存的集数，整本还有 $missing 集未缓存',
+                        style: Theme.of(context).textTheme.bodySmall,
+                      ),
+                    ],
                   ),
-                  const SizedBox(height: 8),
-                  Text(status, style: Theme.of(context).textTheme.bodySmall),
-                ],
-                const SizedBox(height: 16),
-                Row(
-                  children: <Widget>[
-                    Expanded(
-                      child: TonalButton(
-                        label: cached ? '已缓存本集' : '缓存本集',
-                        icon: Icons.download_rounded,
-                        expanded: true,
-                        onPressed: busy || cached
-                            ? null
-                            : () async {
-                                setSheetState(() {
-                                  busy = true;
-                                  progress = 0;
-                                  status = '正在缓存这一集…';
-                                });
-                                final bool ok = await app.cacheChapter(
-                                  book,
-                                  chapter,
-                                  onProgress: (double value) =>
-                                      setSheetState(() => progress = value),
-                                );
-                                if (!sheetContext.mounted) return;
-                                setSheetState(() {
-                                  busy = false;
-                                  status = ok ? '已缓存' : '缓存失败，检查网络后重试';
-                                });
-                              },
-                      ),
+                ),
+                if (busy)
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 20),
+                    child: LinearProgressIndicator(
+                      value: total == 0 ? null : done / total,
                     ),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: PrimaryButton(
-                        label: missing == 0 ? '整本已缓存' : '缓存整本',
-                        icon: Icons.cloud_download_rounded,
-                        expanded: true,
-                        onPressed: busy || missing == 0
+                  ),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(12, 4, 12, 4),
+                  child: Row(
+                    children: <Widget>[
+                      TextButton(
+                        onPressed: busy
                             ? null
-                            : () async {
-                                setSheetState(() {
-                                  busy = true;
-                                  progress = 0;
-                                  status = '准备下载…';
-                                });
-                                final int ok = await app.cacheBook(
-                                  book,
-                                  onProgress: (int done, int total) {
-                                    setSheetState(() {
-                                      progress = total == 0 ? 0 : done / total;
-                                      status = '已缓存 $done / $total 集';
-                                    });
-                                  },
-                                );
-                                if (!sheetContext.mounted) return;
-                                setSheetState(() {
-                                  busy = false;
-                                  status = '完成 $ok 集';
-                                });
-                              },
+                            : () => setSheetState(() {
+                                selected
+                                  ..clear()
+                                  ..addAll(
+                                    book.chapters
+                                        .where(
+                                          (Chapter item) =>
+                                              !cached.contains(item.id),
+                                        )
+                                        .map((Chapter item) => item.id),
+                                  );
+                              }),
+                        child: const Text('全选未缓存'),
                       ),
-                    ),
-                  ],
+                      TextButton(
+                        onPressed: busy
+                            ? null
+                            : () => setSheetState(selected.clear),
+                        child: const Text('清空选择'),
+                      ),
+                      const Spacer(),
+                      Text(
+                        '已选 ${selected.length} 集',
+                        style: Theme.of(context).textTheme.bodySmall,
+                      ),
+                    ],
+                  ),
+                ),
+                const Divider(height: 1),
+                Expanded(
+                  child: ListView.builder(
+                    itemCount: book.chapters.length,
+                    itemBuilder: (BuildContext context, int index) {
+                      final Chapter item = book.chapters[index];
+                      final bool isCached = cached.contains(item.id);
+                      final bool isSelected = selected.contains(item.id);
+                      return CheckboxListTile(
+                        dense: true,
+                        value: isCached || isSelected,
+                        onChanged: isCached || busy
+                            ? null
+                            : (bool? value) => setSheetState(() {
+                                if (value == true) {
+                                  selected.add(item.id);
+                                } else {
+                                  selected.remove(item.id);
+                                }
+                              }),
+                        secondary: SizedBox(
+                          width: 32,
+                          child: Text(
+                            '${index + 1}',
+                            textAlign: TextAlign.center,
+                            style: Theme.of(context).textTheme.bodySmall,
+                          ),
+                        ),
+                        title: Text(
+                          item.title,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                        subtitle: isCached
+                            ? Text(
+                                '已缓存',
+                                style: Theme.of(context).textTheme.bodySmall,
+                              )
+                            : null,
+                      );
+                    },
+                  ),
+                ),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(20, 8, 20, 16),
+                  child: PrimaryButton(
+                    label: busy
+                        ? '缓存中 $done/$total'
+                        : selected.isEmpty
+                        ? '请勾选要缓存的集数'
+                        : '缓存所选 ${selected.length} 集',
+                    icon: Icons.download_rounded,
+                    expanded: true,
+                    onPressed: busy || selected.isEmpty
+                        ? null
+                        : () async {
+                            final List<Chapter> targets = book.chapters
+                                .where(
+                                  (Chapter item) =>
+                                      selected.contains(item.id) &&
+                                      !cached.contains(item.id),
+                                )
+                                .toList();
+                            setSheetState(() {
+                              busy = true;
+                              done = 0;
+                              total = targets.length;
+                            });
+                            for (final Chapter item in targets) {
+                              if (!sheetContext.mounted) return;
+                              try {
+                                await app.cacheChapter(book, item);
+                              } catch (_) {}
+                              done++;
+                              cached.add(item.id);
+                              if (sheetContext.mounted) {
+                                setSheetState(() {});
+                              }
+                            }
+                            if (!sheetContext.mounted) return;
+                            setSheetState(() {
+                              busy = false;
+                              selected.clear();
+                            });
+                          },
+                  ),
                 ),
               ],
             ),
@@ -434,7 +563,9 @@ class PlayerPage extends StatelessWidget {
             onNext: player.isLive ? null : () => _playIndex(context, 1),
             onQueue: () => _showQueue(context),
             cached: app.cache.has(book.id, chapter.id),
+            fromCache: player.playable?.cached ?? false,
             onCache: () => _showCacheSheet(context),
+            onMore: () => _showMoreSheet(context),
             onOpenSource: () {
               final String url = book.sourceUrl;
               if (url.isNotEmpty) launchExternal(context, url);
@@ -481,6 +612,8 @@ class PlayerView extends StatelessWidget {
     this.onPrevious,
     this.onNext,
     this.onOpenSource,
+    this.onMore,
+    this.fromCache = false,
     this.onQueue,
     this.onCache,
     this.cached = false,
@@ -514,6 +647,10 @@ class PlayerView extends StatelessWidget {
   final VoidCallback? onPrevious;
   final VoidCallback? onNext;
   final VoidCallback? onOpenSource;
+  final VoidCallback? onMore;
+
+  /// 当前播放的是本地缓存文件。
+  final bool fromCache;
   final ValueChanged<double>? onSpeed;
   final ValueChanged<int?>? onSleep;
   final VoidCallback? onFavorite;
@@ -588,12 +725,23 @@ class PlayerView extends StatelessWidget {
                           ),
                           const SizedBox(height: 10),
                           Center(
-                            child: InfoPill(
-                              label: sourceName.isEmpty
-                                  ? book.sourceId
-                                  : sourceName,
-                              icon: Icons.podcasts_rounded,
-                              tone: InfoPillTone.primary,
+                            child: Wrap(
+                              spacing: 6,
+                              children: <Widget>[
+                                InfoPill(
+                                  label: sourceName.isEmpty
+                                      ? book.sourceId
+                                      : sourceName,
+                                  icon: Icons.podcasts_rounded,
+                                  tone: InfoPillTone.primary,
+                                ),
+                                InfoPill(
+                                  label: fromCache ? '缓存' : '在线',
+                                  icon: fromCache
+                                      ? Icons.download_done_rounded
+                                      : Icons.cloud_outlined,
+                                ),
+                              ],
                             ),
                           ),
                           const SizedBox(height: 20),
@@ -705,7 +853,7 @@ class PlayerView extends StatelessWidget {
         IconButton(
           icon: const Icon(Icons.more_horiz_rounded, size: 24),
           tooltip: '更多',
-          onPressed: onOpenSource,
+          onPressed: onMore ?? onOpenSource,
         ),
       ],
     );

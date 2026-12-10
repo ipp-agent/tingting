@@ -48,7 +48,7 @@ Future<String?> showImportDialog(BuildContext context) {
               minLines: 2,
               style: theme.textTheme.bodyMedium,
               decoration: const InputDecoration(
-                hintText: 'B 站视频链接、红果分享文本、RSS 地址…',
+                hintText: 'B 站视频链接、专辑分享文本、RSS 地址…',
               ),
             ),
           ],

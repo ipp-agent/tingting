@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../models.dart';
 import '../services/text_utils.dart';
 import 'app_scope.dart';
+import 'player_page.dart';
 import 'launch_utils.dart';
 import 'theme.dart';
 import 'widgets.dart';
@@ -78,6 +79,7 @@ class _BookDetailPageState extends State<BookDetailPage> {
     final bool hasChapters = _book.chapters.isNotEmpty;
 
     return Scaffold(
+      bottomNavigationBar: const SafeArea(top: false, child: MiniPlayer()),
       body: CustomScrollView(
         slivers: <Widget>[
           SliverAppBar(

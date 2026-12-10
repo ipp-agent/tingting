@@ -229,6 +229,63 @@ void main() {
     });
   });
 
+  group('自动缓存窗口', () {
+    test('窗口是当前集加上后续 N-1 集', () async {
+      final AppController app = await _controller(<ContentSource>[]);
+      await app.settings.setAutoCacheCount(5);
+      final Book book = Book.create(
+        sourceId: 'demo',
+        rawId: 'b',
+        title: '书',
+        chapters: List<Chapter>.generate(
+          10,
+          (int i) => Chapter(id: 'c$i', title: '第 $i 集'),
+        ),
+      );
+      final List<Chapter> window = app.autoCacheWindow(book, book.chapters[2]);
+      expect(window.map((Chapter c) => c.id).toList(), <String>[
+        'c2',
+        'c3',
+        'c4',
+        'c5',
+        'c6',
+      ]);
+      // 接近结尾时自动收缩
+      expect(app.autoCacheWindow(book, book.chapters[9]), hasLength(1));
+    });
+
+    test('设置上限后按最久远逐条清理', () async {
+      final Directory dir = await Directory.systemTemp.createTemp(
+        'cache_limit_',
+      );
+      addTearDown(() async {
+        if (dir.existsSync()) await dir.delete(recursive: true);
+      });
+      final MockClient client = MockClient((http.Request request) async {
+        return http.Response.bytes(List<int>.filled(64 * 1024, 2), 200);
+      });
+      final AudioCache cache = await AudioCache.create(
+        root: dir,
+        httpClient: AppHttpClient(client: client),
+        maxBytes: 1024 * 1024 * 1024,
+      );
+      const Playable playable = Playable(
+        kind: PlayableKind.audio,
+        url: 'https://example.com/a.mp3',
+      );
+      final Book book = Book.create(sourceId: 's', rawId: 'b', title: '书');
+      await cache.save(book, const Chapter(id: 'c1', title: '1'), playable);
+      await cache.save(book, const Chapter(id: 'c2', title: '2'), playable);
+      expect(cache.totalBytes, 128 * 1024);
+
+      // 把上限压到 100KB：应删掉最旧的一集，留下新的那集。
+      await cache.setLimit(100 * 1024);
+      expect(cache.has(book.id, 'c1'), isFalse);
+      expect(cache.has(book.id, 'c2'), isTrue);
+      expect(cache.totalBytes, 64 * 1024);
+    });
+  });
+
   group('AudioCache 并发与配额', () {
     test('同一集并发保存只下载一次', () async {
       int requests = 0;

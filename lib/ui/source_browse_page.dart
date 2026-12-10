@@ -6,6 +6,7 @@ import '../services/library_store.dart';
 import '../sources/source.dart';
 import 'app_scope.dart';
 import 'book_detail_page.dart';
+import 'player_page.dart';
 import 'import_dialog.dart';
 import 'search_page.dart';
 import 'theme.dart';
@@ -154,6 +155,7 @@ class _SourceBrowsePageState extends State<SourceBrowsePage> {
               : (modules.contains(_module) ? modules.indexOf(_module) : 0));
 
     return Scaffold(
+      bottomNavigationBar: const SafeArea(top: false, child: MiniPlayer()),
       appBar: AppBar(
         titleSpacing: 16,
         title: Column(
@@ -210,7 +212,7 @@ class _SourceBrowsePageState extends State<SourceBrowsePage> {
     );
   }
 
-  /// 只有分享链接的源（例如红果）也给它一套模块，界面结构和其他书源一致。
+  /// 只有分享链接的源也给它一套模块，界面结构和其他书源一致。
   Widget _importOnlyBody(ContentSource source) {
     if (_importTab == 1) return _recentList(source);
     final ThemeData theme = Theme.of(context);

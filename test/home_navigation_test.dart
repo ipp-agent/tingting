@@ -72,6 +72,12 @@ void main() {
 
     await tester.tap(find.text('源管理'));
     await tester.pumpAndSettle();
+    // 设置页变长后，书源管理在下面，需要滚动到可见。
+    await tester.scrollUntilVisible(
+      find.text('书源管理'),
+      300,
+      scrollable: find.byType(Scrollable).last,
+    );
     expect(find.text('书源管理'), findsOneWidget);
   });
 

@@ -5,11 +5,11 @@ import '../services/app_controller.dart';
 import '../services/background_audio.dart';
 import '../services/notification_permission.dart';
 import '../services/settings_store.dart';
-import '../sources/source.dart';
 import 'app_scope.dart';
 import 'book_detail_page.dart';
 import 'cache_page.dart';
 import 'custom_sources_page.dart';
+import 'source_catalog_page.dart';
 import 'import_dialog.dart';
 import 'launch_utils.dart';
 import 'theme.dart';
@@ -182,9 +182,27 @@ class _SettingsPageState extends State<SettingsPage> {
               children: const <Widget>[_NotificationTile()],
             ),
             _section(
-              title: '书源管理',
-              subtitle: '关闭后不再出现在书源列表、搜索与导入里',
+              title: '书源',
+              subtitle: '应用不带内容，书源全部来自源仓库或自定义规则',
               children: <Widget>[
+                ListTile(
+                  title: Text('源仓库', style: theme.textTheme.titleSmall),
+                  subtitle: Text(
+                    '已添加 ${app.enabledSources.length} 个书源，点击挑选或移除',
+                    style: theme.textTheme.bodySmall!.copyWith(
+                      color: scheme.onSurfaceVariant,
+                    ),
+                  ),
+                  trailing: const Icon(Icons.chevron_right_rounded),
+                  onTap: () => Navigator.push(
+                    context,
+                    MaterialPageRoute<void>(
+                      builder: (BuildContext context) =>
+                          const SourceCatalogPage(),
+                    ),
+                  ),
+                ),
+                const Divider(height: 1),
                 ListTile(
                   title: Text('自定义书源', style: theme.textTheme.titleSmall),
                   subtitle: Text(
@@ -204,12 +222,6 @@ class _SettingsPageState extends State<SettingsPage> {
                     ),
                   ),
                 ),
-                const Divider(height: 1),
-                for (int i = 0; i < app.sources.length; i++) ...<Widget>[
-                  if (i > 0)
-                    const Divider(height: 1, indent: 16, endIndent: 16),
-                  _sourceTile(app.sources[i]),
-                ],
               ],
             ),
             _section(
@@ -375,45 +387,6 @@ class _SettingsPageState extends State<SettingsPage> {
           ),
         ),
       ],
-    );
-  }
-
-  Widget _sourceTile(ContentSource source) {
-    final app = AppScope.of(context);
-    final ThemeData theme = Theme.of(context);
-    final ColorScheme scheme = theme.colorScheme;
-    final bool enabled = app.settings.isEnabled(source.id);
-    return SwitchListTile(
-      value: enabled,
-      onChanged: (bool value) =>
-          app.settings.setSourceEnabled(source.id, value),
-      title: Text(source.name, style: theme.textTheme.titleSmall),
-      subtitle: Text(
-        source.description,
-        style: theme.textTheme.bodySmall!.copyWith(
-          color: scheme.onSurfaceVariant,
-        ),
-      ),
-      secondary: Container(
-        width: 38,
-        height: 38,
-        decoration: BoxDecoration(
-          color: enabled
-              ? scheme.primaryContainer
-              : AppTheme.containerOf(scheme),
-          borderRadius: BorderRadius.circular(AppTheme.rSm),
-        ),
-        child: Icon(
-          source.supportsImport
-              ? Icons.link_rounded
-              : (source.supportsSearch
-                    ? Icons.search_rounded
-                    : Icons.folder_outlined),
-          size: 18,
-          color: enabled ? scheme.onPrimaryContainer : scheme.onSurfaceVariant,
-        ),
-      ),
-      contentPadding: const EdgeInsets.fromLTRB(16, 4, 12, 4),
     );
   }
 

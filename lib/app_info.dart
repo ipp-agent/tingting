@@ -3,6 +3,6 @@ class AppInfo {
   const AppInfo._();
 
   static const String name = '拾音听书';
-  static const String version = '1.8.0';
+  static const String version = '1.9.0';
   static const String tagline = '插件化书源 · 内容由你决定';
 }

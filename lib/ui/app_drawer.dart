@@ -6,12 +6,13 @@ import 'app_scope.dart';
 import 'cache_page.dart';
 import 'player_page.dart';
 import 'settings_page.dart';
+import 'source_catalog_page.dart';
 import 'theme.dart';
 
-/// 侧边导航：播放、内容、工具三组。
+/// 侧边导航：播放、工具两组。
 ///
-/// 和底部 Tab 的分工：底部只放最高频的「书源 / 收藏 / 历史」，
-/// 设置、源管理和正在播放放进抽屉，避免底栏被塞满。
+/// 底部 Tab 已承担「书源 / 收藏 / 历史」，抽屉只保留底栏放不下的功能，
+/// 避免同一入口出现两次。
 class AppDrawer extends StatelessWidget {
   const AppDrawer({super.key, required this.onSelectTab});
 
@@ -65,23 +66,16 @@ class AppDrawer extends StatelessWidget {
                         ? null
                         : () => _go(context, 2),
                   ),
-                  _label(context, '内容'),
-                  ListTile(
-                    leading: const Icon(Icons.travel_explore_rounded),
-                    title: const Text('书源'),
-                    onTap: () => _go(context, 0),
-                  ),
-                  ListTile(
-                    leading: const Icon(Icons.favorite_border_rounded),
-                    title: const Text('收藏'),
-                    onTap: () => _go(context, 1),
-                  ),
-                  ListTile(
-                    leading: const Icon(Icons.history_toggle_off_rounded),
-                    title: const Text('历史'),
-                    onTap: () => _go(context, 2),
-                  ),
                   _label(context, '工具'),
+                  ListTile(
+                    leading: const Icon(Icons.storefront_rounded),
+                    title: const Text('源仓库'),
+                    subtitle: Text(
+                      '已添加 ${app.enabledSources.length} 个书源',
+                      style: theme.textTheme.bodySmall,
+                    ),
+                    onTap: () => _push(context, const SourceCatalogPage()),
+                  ),
                   ListTile(
                     leading: const Icon(Icons.download_done_rounded),
                     title: const Text('缓存管理'),
@@ -92,15 +86,6 @@ class AppDrawer extends StatelessWidget {
                       style: theme.textTheme.bodySmall,
                     ),
                     onTap: () => _push(context, const CachePage()),
-                  ),
-                  ListTile(
-                    leading: const Icon(Icons.tune_rounded),
-                    title: const Text('源管理'),
-                    subtitle: Text(
-                      '${app.sources.length} 个书源',
-                      style: theme.textTheme.bodySmall,
-                    ),
-                    onTap: () => _push(context, const SettingsPage()),
                   ),
                   ListTile(
                     leading: const Icon(Icons.settings_outlined),
@@ -119,7 +104,7 @@ class AppDrawer extends StatelessWidget {
                         applicationLegalese: '插件化数据源 · 仅调用公开接口与公开 RSS',
                         children: const <Widget>[
                           SizedBox(height: 8),
-                          Text('内容来自你启用的书源，版权归原平台与创作者所有。'),
+                          Text('内容来自你添加的书源，版权归原平台与创作者所有。'),
                         ],
                       );
                     },
@@ -159,7 +144,7 @@ class AppDrawer extends StatelessWidget {
           Text(AppInfo.name, style: theme.textTheme.titleLarge),
           const SizedBox(height: 2),
           Text(
-            '${app.sources.length} 个书源 · 内容由你决定',
+            '已添加 ${app.enabledSources.length} 个书源 · 内容由你决定',
             style: theme.textTheme.bodySmall!.copyWith(
               color: scheme.onSurfaceVariant,
             ),

@@ -412,6 +412,10 @@ Future<AppController> createDemoController({bool seed = true}) async {
   final LibraryStore library = LibraryStore(prefs);
   final PlayerService player = PlayerService();
   final SourceRegistry registry = SourceRegistry(sources: demoSources());
+  // 演示模式把所有演示源标记为「已添加」，模拟用户挑好的状态。
+  for (final ContentSource source in demoSources()) {
+    await settings.setSourceEnabled(source.id, true);
+  }
   registry.configure(settings.context);
   final AppController controller = AppController.preview(
     settings: settings,

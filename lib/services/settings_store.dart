@@ -18,7 +18,7 @@ class SettingsStore extends ChangeNotifier {
   static const String _kWebdavUser = 'webdav_user';
   static const String _kWebdavPassword = 'webdav_password';
   static const String _kLocalPath = 'local_path';
-  static const String _kDisabledSources = 'disabled_sources';
+  static const String _kAddedSources = 'added_sources_v1';
   static const String _kSpeed = 'playback_speed';
   static const String _kThemeMode = 'theme_mode';
   static const String _kAutoPlayNext = 'auto_play_next';
@@ -32,7 +32,9 @@ class SettingsStore extends ChangeNotifier {
   late String webdavUser;
   late String webdavPassword;
   late String localPath;
-  late List<String> disabledSources;
+
+  /// 用户在源仓库里添加的书源 id。应用不自带任何启用的源。
+  late List<String> addedSources;
   late double speed;
 
   /// 'system' / 'light' / 'dark'，对应 MD3 的三种配色模式。
@@ -57,7 +59,7 @@ class SettingsStore extends ChangeNotifier {
     webdavUser = _prefs.getString(_kWebdavUser) ?? '';
     webdavPassword = _prefs.getString(_kWebdavPassword) ?? '';
     localPath = _prefs.getString(_kLocalPath) ?? '';
-    disabledSources = _decodeList(_prefs.getString(_kDisabledSources));
+    addedSources = _decodeList(_prefs.getString(_kAddedSources));
     speed = _prefs.getDouble(_kSpeed) ?? 1.0;
     themeMode = _prefs.getString(_kThemeMode) ?? 'system';
     autoPlayNext = _prefs.getBool(_kAutoPlayNext) ?? true;
@@ -85,17 +87,18 @@ class SettingsStore extends ChangeNotifier {
     localPath: localPath,
   );
 
-  bool isEnabled(String sourceId) => !disabledSources.contains(sourceId);
+  bool isEnabled(String sourceId) => addedSources.contains(sourceId);
 
-  void setSourceEnabled(String sourceId, bool enabled) {
-    final next = List<String>.from(disabledSources);
+  /// 添加 / 移除一个书源。应用出厂不带任何启用的源，全靠用户在这里勾选。
+  Future<void> setSourceEnabled(String sourceId, bool enabled) async {
+    final next = List<String>.from(addedSources);
     if (enabled) {
+      if (!next.contains(sourceId)) next.add(sourceId);
+    } else {
       next.remove(sourceId);
-    } else if (!next.contains(sourceId)) {
-      next.add(sourceId);
     }
-    disabledSources = next;
-    _prefs.setString(_kDisabledSources, jsonEncode(next));
+    addedSources = next;
+    await _prefs.setString(_kAddedSources, jsonEncode(next));
     notifyListeners();
   }
 

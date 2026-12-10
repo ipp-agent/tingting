@@ -68,17 +68,13 @@ void main() {
 
     await tester.tap(find.byIcon(Icons.menu_rounded).first);
     await tester.pumpAndSettle();
-    expect(find.text('源管理'), findsOneWidget);
+    expect(find.text('源仓库'), findsOneWidget);
 
-    await tester.tap(find.text('源管理'));
+    await tester.tap(find.text('源仓库'));
     await tester.pumpAndSettle();
-    // 设置页变长后，书源管理在下面，需要滚动到可见。
-    await tester.scrollUntilVisible(
-      find.text('书源管理'),
-      300,
-      scrollable: find.byType(Scrollable).last,
-    );
-    expect(find.text('书源管理'), findsOneWidget);
+    expect(find.text('源仓库'), findsOneWidget);
+    // 演示控制器已把全部演示源标记为已添加，这里应看到「移除」。
+    expect(find.text('移除'), findsWidgets);
   });
 
   testWidgets('只有链接的源也有模块导航', (WidgetTester tester) async {

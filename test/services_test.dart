@@ -65,12 +65,17 @@ class _FakeSource extends ContentSource {
 Future<AppController> _controller(List<ContentSource> sources) async {
   SharedPreferences.setMockInitialValues(<String, Object>{});
   final SharedPreferences prefs = await SharedPreferences.getInstance();
+  final SettingsStore settings = SettingsStore(prefs);
   final AppController app = AppController.preview(
-    settings: SettingsStore(prefs),
+    settings: settings,
     library: LibraryStore(prefs),
     player: PlayerService(),
     registry: SourceRegistry(sources: sources),
   );
+  // 添加制：测试里的源要先「添加」才会参与搜索与导入。
+  for (final ContentSource source in sources) {
+    await settings.setSourceEnabled(source.id, true);
+  }
   addTearDown(app.dispose);
   return app;
 }

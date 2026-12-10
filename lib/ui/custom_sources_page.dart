@@ -168,16 +168,13 @@ class CustomSourcesPage extends StatelessWidget {
               );
               final String text = data?.text ?? '';
               if (!context.mounted) return;
-              await _edit(
-                context,
-                initial: text.trim().isEmpty ? kSampleSource : text,
-              );
+              await _edit(context, initial: text);
             },
           ),
           IconButton(
             tooltip: '新增',
             icon: const Icon(Icons.add_rounded),
-            onPressed: () => _edit(context, initial: kSampleSource),
+            onPressed: () => _edit(context),
           ),
         ],
       ),
@@ -193,7 +190,7 @@ class CustomSourcesPage extends StatelessWidget {
                   '书源是一份 JSON：描述搜索、目录、详情和音频地址怎么取。'
                   '先填入示例看看，能跑通再改成你要的站点。',
               actionLabel: '新增书源',
-              onAction: () => _edit(context, initial: kSampleSource),
+              onAction: () => _edit(context),
             );
           }
           return ListView.separated(

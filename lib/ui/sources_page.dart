@@ -7,7 +7,7 @@ import 'app_scope.dart';
 import 'book_detail_page.dart';
 import 'import_dialog.dart';
 import 'search_page.dart';
-import 'settings_page.dart';
+import 'source_catalog_page.dart';
 import 'source_browse_page.dart';
 import 'theme.dart';
 import 'widgets.dart';
@@ -80,7 +80,7 @@ class SourcesPage extends StatelessWidget {
             child: PageHeader(
               title: '书源',
               subtitle: enabled.isEmpty
-                  ? '还没有启用的书源'
+                  ? '空壳状态：去源仓库添加书源'
                   : '${enabled.length} 个书源 · 点开一个看它的内容',
               leading: const NavDrawerButton(),
               action: Row(
@@ -110,14 +110,15 @@ class SourcesPage extends StatelessWidget {
             SliverFillRemaining(
               hasScrollBody: false,
               child: EmptyView(
-                icon: Icons.travel_explore_rounded,
-                title: '没有可用的书源',
-                message: '到「设置 → 书源管理」里打开至少一个书源，或直接粘贴分享链接导入一本书。',
-                actionLabel: '去设置',
+                icon: Icons.storefront_rounded,
+                title: '应用不带书源',
+                message: '到源仓库里挑选要用的书源，添加后立刻出现在这里。',
+                actionLabel: '打开源仓库',
                 onAction: () => Navigator.push(
                   context,
                   MaterialPageRoute<void>(
-                    builder: (BuildContext context) => const SettingsPage(),
+                    builder: (BuildContext context) =>
+                        const SourceCatalogPage(),
                   ),
                 ),
               ),

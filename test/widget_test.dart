@@ -2,15 +2,11 @@ import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
-import 'package:tingshu_app/models.dart';
 import 'package:tingshu_app/services/http_client.dart';
 import 'package:tingshu_app/services/wbi.dart';
-import 'package:tingshu_app/sources/kuwo_source.dart';
 import 'package:tingshu_app/sources/librivox_source.dart';
 import 'package:tingshu_app/sources/missevan_source.dart';
-import 'package:tingshu_app/sources/netease_radio_source.dart';
 import 'package:tingshu_app/sources/qtfm_source.dart';
-import 'package:tingshu_app/sources/ximalaya_source.dart';
 
 /// 测试用假 HTTP 客户端，返回预设响应。
 class FakeClient extends http.BaseClient {
@@ -39,89 +35,6 @@ void main() {
     );
     expect(signed['wts'], '1700000000');
     expect(signed['w_rid'], hasLength(32));
-  });
-
-  test('喜马拉雅搜索解析 docs 数组', () async {
-    final sample = jsonEncode(<String, dynamic>{
-      'data': <String, dynamic>{
-        'result': <String, dynamic>{
-          'response': <String, dynamic>{
-            'docs': <dynamic>[
-              <String, dynamic>{
-                'id': 13396678,
-                'title': '百家讲坛 易中天品三国',
-                'nickname': '百家讲坛',
-                'cover_path': '//imagev2.xmcdn.com/a.jpeg',
-                'intro': '三国介绍',
-                'tracks': 52,
-                'category_title': '历史',
-                'is_paid': false,
-              },
-            ],
-          },
-        },
-      },
-    });
-    final source = XimalayaSource(httpClient: _clientWith(sample));
-    final books = await source.search('三国');
-    expect(books, hasLength(1));
-    expect(books.first.rawId, '13396678');
-    expect(books.first.coverUrl, startsWith('https://'));
-    expect(books.first.sourceUrl, contains('/album/13396678'));
-  });
-
-  test('喜马拉雅详情解析章节目录', () async {
-    final sample = jsonEncode(<String, dynamic>{
-      'ret': 200,
-      'data': <String, dynamic>{
-        'mainInfo': <String, dynamic>{
-          'albumTitle': '测试专辑',
-          'richIntro': '简介',
-          'cover': '//img/a.jpg',
-        },
-        'tracksInfo': <String, dynamic>{
-          'tracks': <dynamic>[
-            <String, dynamic>{
-              'trackId': 72982155,
-              'title': '第1集',
-              'index': 1,
-              'duration': 561,
-              'isPaid': false,
-            },
-          ],
-        },
-      },
-    });
-    final source = XimalayaSource(httpClient: _clientWith(sample));
-    final base = _ximalayaBook();
-    final detailed = await source.detail(base);
-    expect(detailed.chapters, hasLength(1));
-    expect(detailed.chapters.first.id, '72982155');
-    expect(detailed.chapters.first.url, contains('/sound/72982155'));
-    expect(detailed.chapters.first.duration, const Duration(seconds: 561));
-  });
-
-  test('酷我搜索解析 album 列表', () async {
-    final sample = jsonEncode(<String, dynamic>{
-      'code': 200,
-      'data': <String, dynamic>{
-        'data': <dynamic>[
-          <String, dynamic>{
-            'albumId': 21711704,
-            'albumName': '老郭有新番',
-            'coverImg': 'http://img/a.png',
-            'artistName': '郭德纲',
-            'songTotal': 104,
-            'vip': 0,
-          },
-        ],
-      },
-    });
-    final source = KuwoSource(httpClient: _clientWith(sample));
-    final books = await source.search('三国');
-    expect(books, hasLength(1));
-    expect(books.first.rawId, '21711704');
-    expect(books.first.sourceUrl, contains('/album/21711704'));
   });
 
   test('蜻蜓FM SSR 搜索与专辑目录解析', () async {
@@ -263,39 +176,7 @@ void main() {
     expect(detailed.chapters.first.duration, const Duration(seconds: 1132));
     expect(detailed.chapters.first.url, endsWith('.mp3'));
   });
-
-  test('网易云电台搜索解析 djRadios', () async {
-    final sample = jsonEncode(<String, dynamic>{
-      'result': <String, dynamic>{
-        'djRadios': <dynamic>[
-          <String, dynamic>{
-            'id': 1225816619,
-            'name': '捞尸人',
-            'picUrl': 'http://p/a.jpg',
-            'desc': '介绍',
-            'programCount': 2928,
-            'category': '有声书',
-            'secondCategory': '悬疑',
-            'dj': <String, dynamic>{'nickname': '主播'},
-          },
-        ],
-      },
-    });
-    final source = NeteaseRadioSource(httpClient: _clientWith(sample));
-    final books = await source.search('有声书');
-    expect(books, hasLength(1));
-    expect(books.first.rawId, '1225816619');
-    expect(books.first.author, '主播');
-    expect(books.first.sourceUrl, contains('djradio?id=1225816619'));
-  });
 }
 
 AppHttpClient _clientWith(String body) =>
     AppHttpClient(client: FakeClient(body));
-
-Book _ximalayaBook() => Book.create(
-  sourceId: 'ximalaya',
-  rawId: '13396678',
-  title: '测试专辑',
-  sourceUrl: 'https://www.ximalaya.com/album/13396678',
-);

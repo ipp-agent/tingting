@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:material_ui/material_ui.dart';
 
 import '../models.dart';
+import '../services/app_controller.dart';
 import '../services/text_utils.dart';
 import 'app_scope.dart';
 import 'launch_utils.dart';
@@ -174,6 +175,225 @@ class PlayerPage extends StatelessWidget {
     }
   }
 
+  Future<void> _showCacheSheet(BuildContext context) async {
+    final AppController app = AppScope.of(context);
+    final Book? book = app.player.book;
+    final Chapter? chapter = app.player.chapter;
+    if (book == null || chapter == null) return;
+    if (app.player.isLive) {
+      ScaffoldMessenger.of(context)
+          .showSnackBar(const SnackBar(content: Text('直播流不支持缓存')));
+      return;
+    }
+
+    final int missing = book.chapters
+        .where((Chapter item) => !app.cache.has(book.id, item.id))
+        .length;
+    double progress = 0;
+    bool busy = false;
+    String status = '';
+
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      builder: (BuildContext sheetContext) => StatefulBuilder(
+        builder: (BuildContext context, StateSetter setSheetState) {
+          final bool cached = app.cache.has(book.id, chapter.id);
+          return _SheetScaffold(
+            title: '缓存',
+            subtitle: '下载到本地后断网也能听，可在「缓存管理」里清理',
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: <Widget>[
+                Text(
+                  cached ? '本集已缓存：${chapter.title}' : '本集未缓存：${chapter.title}',
+                  style: Theme.of(context).textTheme.bodyMedium,
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  missing == 0 ? '整本已全部缓存' : '整本还有 $missing 集未缓存',
+                  style: Theme.of(context).textTheme.bodySmall,
+                ),
+                if (busy) ...<Widget>[
+                  const SizedBox(height: 16),
+                  LinearProgressIndicator(
+                    value: progress > 0 ? progress : null,
+                  ),
+                  const SizedBox(height: 8),
+                  Text(status, style: Theme.of(context).textTheme.bodySmall),
+                ],
+                const SizedBox(height: 16),
+                Row(
+                  children: <Widget>[
+                    Expanded(
+                      child: TonalButton(
+                        label: cached ? '已缓存本集' : '缓存本集',
+                        icon: Icons.download_rounded,
+                        expanded: true,
+                        onPressed: busy || cached
+                            ? null
+                            : () async {
+                                setSheetState(() {
+                                  busy = true;
+                                  progress = 0;
+                                  status = '正在缓存这一集…';
+                                });
+                                final bool ok = await app.cacheChapter(
+                                  book,
+                                  chapter,
+                                  onProgress: (double value) =>
+                                      setSheetState(() => progress = value),
+                                );
+                                if (!sheetContext.mounted) return;
+                                setSheetState(() {
+                                  busy = false;
+                                  status = ok ? '已缓存' : '缓存失败，检查网络后重试';
+                                });
+                              },
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: PrimaryButton(
+                        label: missing == 0 ? '整本已缓存' : '缓存整本',
+                        icon: Icons.cloud_download_rounded,
+                        expanded: true,
+                        onPressed: busy || missing == 0
+                            ? null
+                            : () async {
+                                setSheetState(() {
+                                  busy = true;
+                                  progress = 0;
+                                  status = '准备下载…';
+                                });
+                                final int ok = await app.cacheBook(
+                                  book,
+                                  onProgress: (int done, int total) {
+                                    setSheetState(() {
+                                      progress = total == 0 ? 0 : done / total;
+                                      status = '已缓存 $done / $total 集';
+                                    });
+                                  },
+                                );
+                                if (!sheetContext.mounted) return;
+                                setSheetState(() {
+                                  busy = false;
+                                  status = '完成 $ok 集';
+                                });
+                              },
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          );
+        },
+      ),
+    );
+  }
+
+  Future<void> _showQueue(BuildContext context) async {
+    final app = AppScope.of(context);
+    final Book? book = app.player.book;
+    if (book == null || book.chapters.isEmpty) return;
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      showDragHandle: true,
+      builder: (BuildContext sheetContext) {
+        return AnimatedBuilder(
+          animation: app.player,
+          builder: (BuildContext context, Widget? child) {
+            final String currentId = app.player.chapter?.id ?? '';
+            final int currentIndex = book.chapters.indexWhere(
+              (Chapter item) => item.id == currentId,
+            );
+            return SizedBox(
+              height: MediaQuery.of(context).size.height * 0.62,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: <Widget>[
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(20, 0, 20, 8),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: <Widget>[
+                        Text(
+                          '待播放列表',
+                          style: Theme.of(context).textTheme.titleLarge,
+                        ),
+                        const SizedBox(height: 4),
+                        Text(
+                          '共 ${book.chapters.length} 集'
+                          '${currentIndex >= 0 ? ' · 正在播第 ${currentIndex + 1} 集' : ''}',
+                          style: Theme.of(context).textTheme.bodySmall,
+                        ),
+                      ],
+                    ),
+                  ),
+                  SwitchListTile(
+                    value: app.settings.autoPlayNext,
+                    onChanged: app.settings.setAutoPlayNext,
+                    title: const Text('自动连播下一集'),
+                    dense: true,
+                  ),
+                  const Divider(height: 1),
+                  Expanded(
+                    child: ListView.builder(
+                      itemCount: book.chapters.length,
+                      itemBuilder: (BuildContext context, int index) {
+                        final Chapter chapter = book.chapters[index];
+                        final bool isCurrent = chapter.id == currentId;
+                        return ListTile(
+                          dense: true,
+                          selected: isCurrent,
+                          leading: SizedBox(
+                            width: 28,
+                            child: Text(
+                              '${index + 1}',
+                              textAlign: TextAlign.center,
+                              style: Theme.of(context).textTheme.bodySmall,
+                            ),
+                          ),
+                          title: Text(
+                            chapter.title,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                          trailing: isCurrent
+                              ? Icon(
+                                  Icons.graphic_eq_rounded,
+                                  color: Theme.of(context).colorScheme.primary,
+                                )
+                              : null,
+                          onTap: () async {
+                            if (isCurrent) {
+                              Navigator.pop(sheetContext);
+                              return;
+                            }
+                            Navigator.pop(sheetContext);
+                            final String? external = await app.play(
+                              book,
+                              chapter,
+                            );
+                            if (external != null && context.mounted) {
+                              await launchExternal(context, external);
+                            }
+                          },
+                        );
+                      },
+                    ),
+                  ),
+                ],
+              ),
+            );
+          },
+        );
+      },
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final app = AppScope.of(context);
@@ -212,6 +432,9 @@ class PlayerPage extends StatelessWidget {
             onPlayPause: player.isExternal ? null : player.playPause,
             onPrevious: player.isLive ? null : () => _playIndex(context, -1),
             onNext: player.isLive ? null : () => _playIndex(context, 1),
+            onQueue: () => _showQueue(context),
+            cached: app.cache.has(book.id, chapter.id),
+            onCache: () => _showCacheSheet(context),
             onOpenSource: () {
               final String url = book.sourceUrl;
               if (url.isNotEmpty) launchExternal(context, url);
@@ -258,6 +481,9 @@ class PlayerView extends StatelessWidget {
     this.onPrevious,
     this.onNext,
     this.onOpenSource,
+    this.onQueue,
+    this.onCache,
+    this.cached = false,
     this.onSpeed,
     this.onSleep,
     this.onFavorite,
@@ -278,6 +504,11 @@ class PlayerView extends StatelessWidget {
   final String? error;
   final bool favorite;
   final VoidCallback? onBack;
+  final VoidCallback? onQueue;
+  final VoidCallback? onCache;
+
+  /// 当前这一集是否已经在本地缓存里。
+  final bool cached;
   final ValueChanged<Duration>? onSeek;
   final VoidCallback? onPlayPause;
   final VoidCallback? onPrevious;
@@ -286,8 +517,6 @@ class PlayerView extends StatelessWidget {
   final ValueChanged<double>? onSpeed;
   final ValueChanged<int?>? onSleep;
   final VoidCallback? onFavorite;
-
-  static const List<double> _speeds = <double>[0.75, 1.0, 1.25, 1.5, 2.0, 3.0];
 
   @override
   Widget build(BuildContext context) {
@@ -515,6 +744,14 @@ class PlayerView extends StatelessWidget {
     return Row(
       mainAxisAlignment: MainAxisAlignment.center,
       children: <Widget>[
+        if (onQueue != null)
+          IconButton(
+            iconSize: 28,
+            icon: const Icon(Icons.queue_music_rounded),
+            tooltip: '待播放列表',
+            onPressed: onQueue,
+          ),
+        if (!live && onQueue != null) const SizedBox(width: 4),
         if (!live)
           IconButton(
             iconSize: 34,
@@ -566,9 +803,21 @@ class PlayerView extends StatelessWidget {
   Widget _secondaryActions(BuildContext context) {
     final ThemeData theme = Theme.of(context);
     final ColorScheme scheme = theme.colorScheme;
-    return Row(
-      mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+    return Wrap(
+      alignment: WrapAlignment.center,
+      spacing: 6,
+      runSpacing: 8,
       children: <Widget>[
+        if (onCache != null && !live)
+          _actionPill(
+            context,
+            icon: cached
+                ? Icons.download_done_rounded
+                : Icons.download_outlined,
+            label: cached ? '已缓存' : '缓存',
+            onTap: onCache,
+            active: cached,
+          ),
         if (!live)
           _actionPill(
             context,
@@ -619,12 +868,12 @@ class PlayerView extends StatelessWidget {
       child: InkWell(
         onTap: onTap,
         child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: <Widget>[
               Icon(icon, size: 18, color: foreground),
-              const SizedBox(width: 6),
+              const SizedBox(width: 5),
               Text(
                 label,
                 style: theme.textTheme.labelLarge!.copyWith(color: foreground),
@@ -707,22 +956,69 @@ class PlayerView extends StatelessWidget {
   }
 
   Future<void> _showSpeedSheet(BuildContext context) async {
+    double value = speed.clamp(0.5, 3.0);
     final double? picked = await showModalBottomSheet<double>(
       context: context,
-      builder: (BuildContext context) => _SheetScaffold(
-        title: '播放速度',
-        subtitle: '语速会记住，下次继续用',
-        child: Wrap(
-          spacing: 8,
-          runSpacing: 8,
-          children: _speeds.map((double item) {
-            return ChoicePill(
-              label: '${item.toString().replaceAll('.0', '')}x',
-              selected: item == speed,
-              onTap: () => Navigator.pop(context, item),
-            );
-          }).toList(),
-        ),
+      builder: (BuildContext sheetContext) => StatefulBuilder(
+        builder: (BuildContext context, StateSetter setSheetState) {
+          final String label = value
+              .toStringAsFixed(2)
+              .replaceAll(RegExp(r'0+$'), '')
+              .replaceAll(RegExp(r'\.$'), '');
+          return _SheetScaffold(
+            title: '播放速度',
+            subtitle: '0.5x–3.0x 任意调，语速会记住',
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: <Widget>[
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: <double>[0.75, 1.0, 1.25, 1.5, 2.0, 3.0]
+                      .map(
+                        (double item) => ChoicePill(
+                          label: '${item.toString().replaceAll('.0', '')}x',
+                          selected: (value - item).abs() < 0.001,
+                          onTap: () => setSheetState(() => value = item),
+                        ),
+                      )
+                      .toList(),
+                ),
+                const SizedBox(height: 12),
+                Row(
+                  children: <Widget>[
+                    Text('自定义', style: Theme.of(context).textTheme.bodySmall),
+                    Expanded(
+                      child: Slider(
+                        value: value,
+                        min: 0.5,
+                        max: 3.0,
+                        divisions: 50,
+                        label: '${label}x',
+                        onChanged: (double next) =>
+                            setSheetState(() => value = next),
+                      ),
+                    ),
+                    SizedBox(
+                      width: 52,
+                      child: Text(
+                        '${label}x',
+                        textAlign: TextAlign.end,
+                        style: Theme.of(context).textTheme.titleSmall,
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 12),
+                PrimaryButton(
+                  label: '应用 ${label}x',
+                  expanded: true,
+                  onPressed: () => Navigator.pop(sheetContext, value),
+                ),
+              ],
+            ),
+          );
+        },
       ),
     );
     if (picked != null) onSpeed?.call(picked);
@@ -731,27 +1027,86 @@ class PlayerView extends StatelessWidget {
   Future<void> _showSleepSheet(BuildContext context) async {
     final int? picked = await showModalBottomSheet<int>(
       context: context,
-      builder: (BuildContext context) => _SheetScaffold(
+      builder: (BuildContext sheetContext) => _SheetScaffold(
         title: '定时关闭',
         subtitle: '到点自动暂停，适合睡前听',
-        child: Wrap(
-          spacing: 8,
-          runSpacing: 8,
-          children: <int?>[null, 15, 30, 60, 90].map((int? minutes) {
-            final String label = minutes == null ? '关闭' : '$minutes 分钟';
-            final bool selected = minutes == null
-                ? sleepText.isEmpty
-                : sleepText.contains('$minutes');
-            return ChoicePill(
-              label: label,
-              selected: selected,
-              onTap: () => Navigator.pop(context, minutes ?? 0),
-            );
-          }).toList(),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: <Widget>[
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: <Widget>[
+                ChoicePill(
+                  label: '关闭',
+                  selected: sleepText.isEmpty,
+                  onTap: () => Navigator.pop(sheetContext, 0),
+                ),
+                for (final int minutes in <int>[15, 30, 60, 90, 120])
+                  ChoicePill(
+                    label: '$minutes 分钟',
+                    selected: sleepText.contains('$minutes'),
+                    onTap: () => Navigator.pop(sheetContext, minutes),
+                  ),
+                ChoicePill(
+                  label: '自定义…',
+                  selected: false,
+                  onTap: () async {
+                    final int? custom = await _askMinutes(context);
+                    if (custom != null && context.mounted) {
+                      Navigator.pop(sheetContext, custom);
+                    }
+                  },
+                ),
+              ],
+            ),
+            const SizedBox(height: 8),
+            Text(
+              '可选 1–720 分钟；关闭重开应用后定时会失效。',
+              style: Theme.of(context).textTheme.bodySmall,
+            ),
+          ],
         ),
       ),
     );
     if (picked != null) onSleep?.call(picked);
+  }
+
+  Future<int?> _askMinutes(BuildContext context) async {
+    final TextEditingController controller = TextEditingController(text: '45');
+    final int? minutes = await showDialog<int>(
+      context: context,
+      builder: (BuildContext dialogContext) => AlertDialog(
+        title: const Text('自定义定时'),
+        content: TextField(
+          controller: controller,
+          keyboardType: TextInputType.number,
+          autofocus: true,
+          decoration: const InputDecoration(
+            labelText: '分钟',
+            helperText: '1–720',
+          ),
+        ),
+        actions: <Widget>[
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext),
+            child: const Text('取消'),
+          ),
+          TextButton(
+            onPressed: () {
+              final int? value = int.tryParse(controller.text.trim());
+              if (value == null || value < 1 || value > 720) {
+                return;
+              }
+              Navigator.pop(dialogContext, value);
+            },
+            child: const Text('开始'),
+          ),
+        ],
+      ),
+    );
+    controller.dispose();
+    return minutes;
   }
 }
 

@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../app_info.dart';
+import '../services/notification_permission.dart';
 import '../services/settings_store.dart';
 import '../sources/source.dart';
 import 'app_scope.dart';
@@ -133,7 +134,7 @@ class _SettingsPageState extends State<SettingsPage> {
             ),
             _section(
               title: '播放偏好',
-              subtitle: '通知栏与锁屏控制默认开启，无需额外设置',
+              subtitle: '自动连播与播放行为',
               children: <Widget>[
                 SwitchListTile(
                   value: app.settings.autoPlayNext,
@@ -165,6 +166,11 @@ class _SettingsPageState extends State<SettingsPage> {
                   ),
                 ),
               ],
+            ),
+            _section(
+              title: '播放通知',
+              subtitle: '通知栏与锁屏的播放控制依赖系统通知权限',
+              children: const <Widget>[_NotificationTile()],
             ),
             _section(
               title: '书源管理',
@@ -420,6 +426,93 @@ class _SettingsPageState extends State<SettingsPage> {
         alignment: Alignment.centerRight,
         child: TonalButton(onPressed: onSave, label: label),
       ),
+    );
+  }
+}
+
+/// 通知权限状态行：未开启时直接申请，申请不到再引导去系统设置。
+class _NotificationTile extends StatefulWidget {
+  const _NotificationTile();
+
+  @override
+  State<_NotificationTile> createState() => _NotificationTileState();
+}
+
+class _NotificationTileState extends State<_NotificationTile> {
+  bool? _enabled;
+  bool _asking = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _refresh();
+  }
+
+  Future<void> _refresh() async {
+    final bool enabled = await NotificationPermission.areEnabled();
+    if (!mounted) return;
+    setState(() => _enabled = enabled);
+  }
+
+  Future<void> _request() async {
+    setState(() => _asking = true);
+    await NotificationPermission.request();
+    if (!mounted) return;
+    setState(() => _asking = false);
+    await _refresh();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final ThemeData theme = Theme.of(context);
+    final ColorScheme scheme = theme.colorScheme;
+    final bool enabled = _enabled ?? true;
+    return ListTile(
+      leading: Container(
+        width: 38,
+        height: 38,
+        decoration: BoxDecoration(
+          color: enabled
+              ? scheme.primaryContainer
+              : AppTheme.containerOf(scheme),
+          borderRadius: BorderRadius.circular(AppTheme.rSm),
+        ),
+        child: Icon(
+          enabled
+              ? Icons.notifications_active_rounded
+              : Icons.notifications_off_rounded,
+          size: 20,
+          color: enabled ? scheme.onPrimaryContainer : scheme.onSurfaceVariant,
+        ),
+      ),
+      title: Text('允许通知', style: theme.textTheme.titleSmall),
+      subtitle: Text(
+        enabled ? '已开启，播放时会在通知栏和锁屏显示控制卡片' : '未开启，通知栏不会显示播放控制；部分系统还会限制后台播放',
+        style: theme.textTheme.bodySmall!.copyWith(
+          color: scheme.onSurfaceVariant,
+        ),
+      ),
+      trailing: enabled
+          ? Text(
+              '已开启',
+              style: theme.textTheme.labelMedium!.copyWith(
+                color: scheme.primary,
+              ),
+            )
+          : Row(
+              mainAxisSize: MainAxisSize.min,
+              children: <Widget>[
+                TextButton(
+                  onPressed: NotificationPermission.openSettings,
+                  child: const Text('系统设置'),
+                ),
+                const SizedBox(width: 4),
+                FilledButton(
+                  onPressed: _asking ? null : _request,
+                  child: Text(_asking ? '申请中…' : '去开启'),
+                ),
+              ],
+            ),
     );
   }
 }

@@ -6,6 +6,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../models.dart';
 import '../sources/registry.dart';
 import '../sources/source.dart';
+import 'audio_cache.dart';
 import 'library_store.dart';
 import 'player_service.dart';
 import 'settings_store.dart';
@@ -32,6 +33,7 @@ class AppController extends ChangeNotifier {
     required this.library,
     required this.player,
     required this.registry,
+    required this.cache,
   }) : _appliedSpeed = settings.speed {
     settings.addListener(_onSettingsChanged);
     library.addListener(_onLibraryChanged);
@@ -51,11 +53,13 @@ class AppController extends ChangeNotifier {
     final player = PlayerService(initialSpeed: settings.speed);
     final registry = SourceRegistry();
     registry.configure(settings.context);
+    final AudioCache cache = await AudioCache.create();
     return AppController._(
       settings: settings,
       library: library,
       player: player,
       registry: registry,
+      cache: cache,
     );
   }
 
@@ -68,12 +72,14 @@ class AppController extends ChangeNotifier {
     required LibraryStore library,
     required PlayerService player,
     required SourceRegistry registry,
+    AudioCache? cache,
   }) {
     return AppController._(
       settings: settings,
       library: library,
       player: player,
       registry: registry,
+      cache: cache ?? AudioCache.inMemory(),
     );
   }
 
@@ -81,6 +87,7 @@ class AppController extends ChangeNotifier {
   final LibraryStore library;
   final PlayerService player;
   final SourceRegistry registry;
+  final AudioCache cache;
 
   double _appliedSpeed;
   bool _wasPlaying = false;
@@ -270,7 +277,14 @@ class AppController extends ChangeNotifier {
     if (source == null) {
       throw Exception('数据源 ${book.sourceId} 不可用，请到设置里检查');
     }
-    final Playable playable = await source.resolve(book, chapter);
+    final String? cachedPath = cache.pathOf(book.id, chapter.id);
+    final Playable playable = cachedPath != null
+        ? Playable(
+            kind: PlayableKind.audio,
+            url: Uri.file(cachedPath).toString(),
+            mimeType: 'audio/mpeg',
+          )
+        : await source.resolve(book, chapter);
     final LibraryEntry? existing = library.entryFor(book.id);
     final Duration startAt =
         existing != null &&
@@ -290,6 +304,38 @@ class AppController extends ChangeNotifier {
     return null;
   }
 
+  /// 缓存一集。已缓存直接返回 true；直播 / HLS 返回 false。
+  Future<bool> cacheChapter(
+    Book book,
+    Chapter chapter, {
+    void Function(double progress)? onProgress,
+  }) async {
+    if (cache.has(book.id, chapter.id)) return true;
+    final ContentSource? source = registry.get(book.sourceId);
+    if (source == null) return false;
+    final Playable playable = await source.resolve(book, chapter);
+    return cache.save(book, chapter, playable, onProgress: onProgress);
+  }
+
+  /// 缓存整本里还没缓存过的章节，返回成功缓存的集数。
+  Future<int> cacheBook(
+    Book book, {
+    void Function(int done, int total)? onProgress,
+  }) async {
+    final List<Chapter> missing = book.chapters
+        .where((Chapter chapter) => !cache.has(book.id, chapter.id))
+        .toList();
+    if (missing.isEmpty) return 0;
+    int done = 0;
+    int ok = 0;
+    for (final Chapter chapter in missing) {
+      if (await cacheChapter(book, chapter)) ok++;
+      done++;
+      onProgress?.call(done, missing.length);
+    }
+    return ok;
+  }
+
   void toggleFavorite(Book book) => library.toggleFavorite(book);
 
   @override
@@ -299,6 +345,7 @@ class AppController extends ChangeNotifier {
     library.removeListener(_onLibraryChanged);
     player.removeListener(_onPlayerChanged);
     player.dispose();
+    cache.dispose();
     super.dispose();
   }
 }

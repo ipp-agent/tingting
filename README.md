@@ -67,8 +67,11 @@
 
 **播放**
 
-- 在线播放、0.75×–3× 倍速、15 / 30 / 60 / 90 分钟定时关闭
+- 在线播放、0.5×–3.0× 自由倍速（滑杆任意调）、1–720 分钟自定义定时关闭
+- 待播放列表：播放页一键展开整本目录，点任意一集直接切，可开关自动连播
+- 缓存：单集 / 整本提前下载到本地，播放时自动优先用缓存；「缓存管理」可看占用、按书删除或一键清空
 - **电台直播**：直播流没有总时长，播放页显示「直播中 · 不支持拖动进度」，不显示进度条与倍速；直播不计入收听历史
+- 通知权限：首次启动自动申请 Android 13+ 的通知授权，设置页有状态与一键跳转系统设置
 - 后台播放：通知栏与锁屏控制（`just_audio_background` + `audio_service`）
 - 自动连播：一集播完自动进入同书下一集，可在设置里关闭
 - 进度续播：章节级书签，重启后从上次位置继续；倍速同样会被记住
@@ -199,6 +202,8 @@ lib/
 │   ├── player_service.dart # just_audio 封装：倍速、定时、进度、错误上报
 │   ├── library_store.dart  # 收藏与历史，节流落盘
 │   ├── settings_store.dart # 偏好与数据源开关（SharedPreferences）
+│   ├── audio_cache.dart    # 音频缓存：下载、索引、清理
+│   ├── notification_permission.dart  # 通知权限（MethodChannel）
 │   ├── http_client.dart    # 统一 UA、超时重试、GBK/GB2312 解码
 │   ├── wbi.dart            # 哔哩哔哩 WBI 签名
 │   ├── rss.dart            # RSS 2.0 / Atom 解析
@@ -268,7 +273,7 @@ class MySource extends ContentSource {
 
 ```bash
 flutter analyze   # 应为 No issues found
-flutter test      # 66 个用例
+flutter test      # 74 个用例
 ```
 
 | 文件 | 用例数 | 覆盖内容 |
@@ -277,8 +282,9 @@ flutter test      # 66 个用例
 | `test/core_logic_test.dart` | 11 | 链接抽取、自然排序、HTML 实体、GBK/GB2312 探测、历史记录落盘与旧格式兼容 |
 | `test/maccms_source_test.dart` | 12 | MacCMS 列表 / 目录 / 音频直链 / 链接导入，三个站点通用 |
 | `test/tingshuwang_source_test.dart` | 9 | 听书网列表 / 章节排序 / 音频直链 / 链接导入 |
+| `test/audio_cache_test.dart` | 6 | 下载、断点文件、直播/HLS 跳过、删除与清空、索引持久化、体积格式化 |
 | `test/radio_source_test.dart` | 7 | 电台条目解析、直播章节、缺字段跳过、live 标记序列化 |
-| `test/home_navigation_test.dart` | 3 | 底栏只有书源 / 收藏 / 历史，点书源切换二级模块，抽屉进设置 |
+| `test/home_navigation_test.dart` | 5 | 底栏三格、书源切换模块、抽屉入口、导入型书源的模块、待播放列表 |
 | `test/design_preview_test.dart` | 14 | 界面渲染与截图（含电台页、直播播放器） |
 
 连真实接口的端到端检查需要网络，因此单独放在 `tools/` 下，不参与 CI 与默认测试：

@@ -6,6 +6,7 @@ import 'package:just_audio_background/just_audio_background.dart';
 
 import 'app.dart';
 import 'services/app_controller.dart';
+import 'services/notification_permission.dart';
 
 /// 后台播放与通知栏媒体控制。
 ///
@@ -34,4 +35,8 @@ Future<void> main() async {
   await _initBackgroundAudio();
   final controller = await AppController.create();
   runApp(TingshuApp(controller: controller));
+  // 首帧之后再申请通知权限，避免系统弹窗挡住启动动画。
+  WidgetsBinding.instance.addPostFrameCallback((_) {
+    NotificationPermission.ensureGranted();
+  });
 }

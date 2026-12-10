@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../app_info.dart';
 import '../services/app_controller.dart';
 import 'app_scope.dart';
+import 'cache_page.dart';
 import 'player_page.dart';
 import 'settings_page.dart';
 import 'theme.dart';
@@ -81,6 +82,17 @@ class AppDrawer extends StatelessWidget {
                     onTap: () => _go(context, 2),
                   ),
                   _label(context, '工具'),
+                  ListTile(
+                    leading: const Icon(Icons.download_done_rounded),
+                    title: const Text('缓存管理'),
+                    subtitle: Text(
+                      AppScope.of(context).cache.isEmpty
+                          ? '还没有缓存'
+                          : '已用 ${formatBytes(AppScope.of(context).cache.totalBytes)}',
+                      style: theme.textTheme.bodySmall,
+                    ),
+                    onTap: () => _push(context, const CachePage()),
+                  ),
                   ListTile(
                     leading: const Icon(Icons.tune_rounded),
                     title: const Text('源管理'),

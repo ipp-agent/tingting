@@ -107,7 +107,7 @@ class SettingsStore extends ChangeNotifier {
   }
 
   Future<void> setSpeed(double value) async {
-    speed = value;
+    speed = value.clamp(0.5, 3.0);
     await _prefs.setDouble(_kSpeed, value);
     notifyListeners();
   }

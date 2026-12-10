@@ -181,7 +181,8 @@ class PlayerService extends ChangeNotifier {
 
   /// 只更新界面和下次播放使用的倍速；没有音源时不碰音频引擎。
   Future<void> setSpeed(double value) async {
-    _speed = value;
+    // 0.5x–3.0x，超出范围的自定义值直接夹住。
+    _speed = value.clamp(0.5, 3.0);
     if (!_previewMode &&
         _playable != null &&
         _playable!.kind != PlayableKind.external) {

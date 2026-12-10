@@ -5,6 +5,8 @@ import 'package:tingshu_app/demo/demo_data.dart';
 import 'package:tingshu_app/services/app_controller.dart';
 import 'package:tingshu_app/ui/app_scope.dart';
 import 'package:tingshu_app/ui/home_page.dart';
+import 'package:tingshu_app/ui/player_page.dart';
+import 'package:tingshu_app/ui/source_browse_page.dart';
 import 'package:tingshu_app/ui/theme.dart';
 
 /// 导航结构的回归用例：首页是书源列表，点某个书源后二级导航换成它的模块。
@@ -71,5 +73,39 @@ void main() {
     await tester.tap(find.text('源管理'));
     await tester.pumpAndSettle();
     expect(find.text('书源管理'), findsOneWidget);
+  });
+
+  testWidgets('只有链接的源也有模块导航', (WidgetTester tester) async {
+    final AppController app = await controller();
+    await pumpApp(tester, app);
+    await tester.pumpWidget(
+      AppScope(
+        controller: app,
+        child: MaterialApp(
+          theme: AppTheme.light(),
+          home: const SourceBrowsePage(sourceId: 'demo-xyz'),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('导入链接'), findsOneWidget);
+    expect(find.text('最近收听'), findsOneWidget);
+  });
+
+  testWidgets('播放页能打开待播放列表', (WidgetTester tester) async {
+    final AppController app = await controller();
+    loadDemoPlayback(app);
+    await pumpApp(tester, app);
+    await tester.pumpWidget(
+      AppScope(
+        controller: app,
+        child: MaterialApp(theme: AppTheme.light(), home: const PlayerPage()),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byIcon(Icons.queue_music_rounded));
+    await tester.pumpAndSettle();
+    expect(find.text('待播放列表'), findsOneWidget);
+    expect(find.text('自动连播下一集'), findsOneWidget);
   });
 }

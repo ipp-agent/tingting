@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../models.dart';
 import '../services/app_controller.dart';
+import '../services/library_store.dart';
 import '../sources/source.dart';
 import 'app_scope.dart';
 import 'book_detail_page.dart';
@@ -25,6 +26,7 @@ class SourceBrowsePage extends StatefulWidget {
 
 class _SourceBrowsePageState extends State<SourceBrowsePage> {
   String _module = '';
+  int _importTab = 0;
   List<Book> _books = <Book>[];
   bool _loading = false;
   String? _error;
@@ -141,10 +143,15 @@ class _SourceBrowsePageState extends State<SourceBrowsePage> {
         body: const EmptyView(message: '这个书源已被移除，回到书源列表重新选择。'),
       );
     }
-    final List<String> modules = _modules;
-    final int selected = modules.isEmpty
-        ? 0
-        : (modules.contains(_module) ? modules.indexOf(_module) : 0);
+    final bool importOnly = !source.supportsCatalog;
+    final List<String> modules = importOnly
+        ? const <String>['导入链接', '最近收听']
+        : _modules;
+    final int selected = importOnly
+        ? _importTab
+        : (modules.isEmpty
+              ? 0
+              : (modules.contains(_module) ? modules.indexOf(_module) : 0));
 
     return Scaffold(
       appBar: AppBar(
@@ -188,14 +195,106 @@ class _SourceBrowsePageState extends State<SourceBrowsePage> {
                 labels: modules,
                 index: selected,
                 onChanged: (int index) {
+                  if (importOnly) {
+                    setState(() => _importTab = index);
+                    return;
+                  }
                   setState(() => _module = modules[index]);
                   _load();
                 },
               ),
             ),
-          Expanded(child: _body(source)),
+          Expanded(child: importOnly ? _importOnlyBody(source) : _body(source)),
         ],
       ),
+    );
+  }
+
+  /// 只有分享链接的源（例如红果）也给它一套模块，界面结构和其他书源一致。
+  Widget _importOnlyBody(ContentSource source) {
+    if (_importTab == 1) return _recentList(source);
+    final ThemeData theme = Theme.of(context);
+    final ColorScheme scheme = theme.colorScheme;
+    return Center(
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.all(24),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: <Widget>[
+            Container(
+              width: 64,
+              height: 64,
+              decoration: BoxDecoration(
+                color: scheme.primaryContainer,
+                borderRadius: BorderRadius.circular(AppTheme.rMd),
+              ),
+              child: Icon(
+                Icons.add_link_rounded,
+                color: scheme.onPrimaryContainer,
+                size: 30,
+              ),
+            ),
+            const SizedBox(height: 16),
+            Text(
+              '${source.name}只提供分享链接',
+              style: theme.textTheme.titleMedium,
+              textAlign: TextAlign.center,
+            ),
+            const SizedBox(height: 8),
+            Text(
+              '它没有公开的浏览接口，把 App 里「分享 → 复制链接」得到的内容粘进来，'
+              '就能解析出剧集并在官方页面播放。',
+              style: theme.textTheme.bodySmall!.copyWith(
+                color: scheme.onSurfaceVariant,
+                height: 1.6,
+              ),
+              textAlign: TextAlign.center,
+            ),
+            const SizedBox(height: 20),
+            PrimaryButton(
+              label: '粘贴链接导入',
+              icon: Icons.content_paste_rounded,
+              onPressed: _import,
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _recentList(ContentSource source) {
+    final AppController app = AppScope.of(context);
+    final List<LibraryEntry> entries = app.library.history
+        .where((LibraryEntry entry) => entry.book.sourceId == source.id)
+        .toList();
+    if (entries.isEmpty) {
+      return EmptyView(
+        icon: Icons.history_rounded,
+        title: '还没有${source.name}的记录',
+        message: '导入并播放一集后，这里会列出最近听过的内容。',
+        actionLabel: '导入链接',
+        onAction: _import,
+      );
+    }
+    return ListView.separated(
+      padding: const EdgeInsets.fromLTRB(
+        AppTheme.gutter,
+        16,
+        AppTheme.gutter,
+        28,
+      ),
+      itemCount: entries.length,
+      separatorBuilder: (BuildContext context, int index) =>
+          const SizedBox(height: 10),
+      itemBuilder: (BuildContext context, int index) {
+        final LibraryEntry entry = entries[index];
+        return BookTileCard(
+          book: entry.book,
+          onTap: () => _openBook(entry.book),
+          progress: entry.progress,
+          progressLabel: entry.chapterTitle,
+        );
+      },
     );
   }
 

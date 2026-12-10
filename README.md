@@ -1,149 +1,282 @@
-# 听书 · Tingshu
+# 拾音听书 · Tingshu
 
-一个**插件化数据源**的听书 App。应用本身不内置任何内容,所有节目都通过可插拔的数据源加载——你想听什么,由你配置的数据源决定。
+> 一款**插件化数据源**的 Android 听书应用。应用本身不附带任何内容，听什么由你启用的数据源决定。
 
-技术栈:Flutter 3.50 / Dart 3.14,界面使用官方 `material_ui` 包,目前仅支持 Android。
+[![Build & Release](https://github.com/ipp-agent/tingting/actions/workflows/build.yml/badge.svg)](https://github.com/ipp-agent/tingting/actions/workflows/build.yml)
+![Flutter](https://img.shields.io/badge/Flutter-3.50-02569B?logo=flutter&logoColor=white)
+![Dart](https://img.shields.io/badge/Dart-3.14-0175C2?logo=dart&logoColor=white)
+![Platform](https://img.shields.io/badge/Platform-Android-3DDC84?logo=android&logoColor=white)
 
-## 数据源
+<table>
+  <tr>
+    <td align="center"><img src="screenshots/01-discover-light.png" width="210" alt="发现"></td>
+    <td align="center"><img src="screenshots/08-detail-light.png" width="210" alt="详情"></td>
+    <td align="center"><img src="screenshots/09-player-light.png" width="210" alt="播放器"></td>
+    <td align="center"><img src="screenshots/10-player-dark.png" width="210" alt="深色播放器"></td>
+  </tr>
+  <tr>
+    <td align="center">发现</td>
+    <td align="center">详情</td>
+    <td align="center">播放器</td>
+    <td align="center">深色模式</td>
+  </tr>
+</table>
 
-| 数据源 | 说明 | 状态 |
+## 简介
+
+拾音听书把「内容」和「客户端」拆成两层：客户端只负责发现、目录、播放、书架这些通用能力，所有书籍和音频都由实现了 `ContentSource` 接口的数据源提供。新增一个站点，只需要写一个数据源类并在注册表里加一行，界面和播放链路都不用改。
+
+内置 17 个数据源，覆盖三类来源：
+
+| 来源类型 | 说明 | 例子 |
 |---|---|---|
-| 哔哩哔哩 | 通过公开 `view` / `playurl` 接口解析投稿视频的音频流;支持 WBI 签名、分 P、搜索 | 已实现 |
-| 红果短剧 | 解析公开分享链接中的 `series_id` / `chapter_id`,跳转到官方页面播放 | 已实现(合规降级,不解密、不绕过 VIP) |
-| 喜马拉雅 | 用公开搜索 / 专辑详情接口做搜索、分类与章节目录;播放跳官方 sound 页 | ✅ 已实现(端到端验证:搜索 20 条、目录 30 集) |
-| 酷我畅听 | 用公开 `tingshu.kuwo.cn` 搜索接口发现有声专辑;播放跳官方页 | ✅ 已实现(端到端验证:搜索 20 条) |
-| 蜻蜓FM | 解析网页端 SSR JSON(`window.__initStores`)做搜索/专辑目录;免费节目播放公开音频,付费跳官方页 | ✅ 已实现(实测:搜索 20 条、目录 30 集) |
-| 猫耳FM | 用公开 `dramaapi` 搜索/分集接口;免费音轨播放公开 HLS,付费跳官方页 | ✅ 已实现(实测:搜索 30 条、目录 25 集) |
-| 网易云音乐电台 | 用公开搜索接口 `type=1009` 发现主播电台/有声书;节目列表需私有加密,播放跳官方页 | ✅ 已实现(实测:搜索 30 条) |
-| LibriVox 公共有声书 | 官方 `api/feed/audiobooks` 接口,公共领域英文有声书,可直接播放 MP3 | ✅ 已实现(实测:搜索/分段均可用) |
-| 播客搜索 | Apple / iTunes 公开播客目录 + RSS | 已实现 |
-| 喜马拉雅公开 RSS | 仅接入创作者主动公开的 RSS feed | 已实现 |
-| 小宇宙播客 | 读取 `feed.xyzfm.space` 公开 RSS | 已实现 |
-| 自定义 RSS | 粘贴任意公开音频 RSS 即可订阅 | 已实现 |
-| WebDAV / NAS | 将 WebDAV 目录中的每个文件夹当作一本书 | 已实现 |
-| 本地音频 | 将本机目录当作书架(移动端受系统权限限制) | 已实现 |
-| 好看听书网 `tongdianhua.com` | MacCMS 模板网页解析:分类浏览、搜索、章节目录、播放页音频直链 | ✅ 已实现(实测:搜索 21 条、分类 36 本、目录 5 集、音频直链可播) |
-| TingVip 听书网 `tingvip.com` | MacCMS 模板网页解析:分类浏览、目录、播放页音频直链(站内搜索被 WAF 拦截) | ✅ 已实现(实测:分类 36 本、封面/音频直链) |
-| 全本听书 `qmtsw.com` | MacCMS 模板网页解析:分类浏览、目录、播放页音频直链(站内搜索被 WAF 拦截;站点响应较慢) | ✅ 已实现(实测:分类 16 本、目录 217 集、音频直链) |
+| 公开接口 | 平台对外的搜索 / 详情 / 播放接口 | 哔哩哔哩、喜马拉雅、蜻蜓FM、猫耳FM、酷我畅听 |
+| 标准订阅 | 播客 RSS / Atom（兼容中文字符集） | Apple 播客目录、小宇宙、喜马拉雅公开 RSS、自定义 RSS |
+| 自有资源 | 用户自己的存储 | WebDAV / NAS、本地音频目录 |
 
-> 数据源设计与书源站点清单参考了开源项目 [yougeyouge90/tingshu](https://github.com/yougeyouge90/tingshu)(「我的听书」)。该项目的书源是 Java/Kotlin 编译的 jar 包,Flutter 无法直接加载,且多数第三方站点现已要求登录或已失活;因此这里只移植其中**当前仍可用的公开 JSON 接口**(喜马拉雅、酷我、蜻蜓FM、猫耳FM 等),播放统一走官方页面,不做任何解密或绕过。
+音频最终怎么播，同样由数据源决定，共有三种形态：
+
+- **直链播放**：返回可播放的音频或 HLS 地址，在应用内播放，支持倍速、定时、后台与续播；
+- **跳转官方页**：需要登录或付费的内容交给官方 App / 浏览器打开，应用内不解密、不绕过限制；
+- **本地资源**：直接读取本机目录或 WebDAV 上的文件。
 
 ## 功能
 
-- 多源聚合搜索与发现(同一本书跨源去重,按标题相关度排序,失败源可单独重试)
-- 书籍详情与章节目录
-- 在线播放、倍速、定时关闭
-- **后台播放**:通知栏 / 锁屏播放控制(基于 `just_audio_background` + `audio_service`)
-- **自动连播**:一集播完自动进入同书下一集,可在设置里关闭
-- **语速记忆**:重启后沿用上次的倍速
-- 书签式进度续播(进度落盘节流,书内章节目录不进历史记录)
-- 收藏书架与最近播放
-- 数据源开关
-- 链接导入(分享链接 / RSS / WebDAV / 喜马拉雅专辑;可从「分享文案」里自动抽取链接)
-- 播客与 RSS 配置(兼容 RSS 2.0 / Atom,支持 GBK / GB2312 编码)
-- 发现页按分类浏览(有声小说 / 相声评书 / 历史 / 人文等)
+**发现与搜索**
+
+- 多源聚合搜索：并发查询所有已启用数据源，按 `book.id` 去重，再按标题 / 作者相关度排序
+- 单源失败不拖垮整页：页面提示是哪几个源不可用，并提供「重试」
+- 按数据源、按分类浏览，分类由各数据源自己声明
+
+**播放**
+
+- 在线播放、0.75×–3× 倍速、15 / 30 / 60 / 90 分钟定时关闭
+- 后台播放：通知栏与锁屏控制（`just_audio_background` + `audio_service`）
+- 自动连播：一集播完自动进入同书下一集，可在设置里关闭
+- 进度续播：章节级书签，重启后从上次位置继续；倍速同样会被记住
+
+**书架**
+
+- 收藏与最近播放，最近播放带进度条与剩余时长
+- 进度落盘节流（10s 写盘、2s 通知 UI），暂停或切集时立即落盘，避免杀进程丢进度
+- 历史记录只保存章节 id / 标题 / 时长，不为每集序列化整份目录
+
+**其他**
+
+- 链接导入：粘贴分享文案即可，自动从文本里抽取链接（支持 B 站短链、红果短剧、喜马拉雅专辑、播客与 RSS）
+- 数据源开关：关掉的源不参与发现、搜索与导入
+- Material 3 主题：跟随系统 / 浅色 / 深色
+- 离线演示模式：不联网也能把界面完整走一遍
+
+## 数据源
+
+| 数据源 | 接入方式 | 能力 | 播放 |
+|---|---|---|---|
+| 哔哩哔哩 | 公开 `view` / `playurl` 接口，WBI 签名 | 搜索 · 分类 · 分 P · 链接导入 | 音频流直链 |
+| 喜马拉雅 | 公开搜索 / 专辑详情接口 | 搜索 · 分类 · 目录 | 跳官方页 |
+| 蜻蜓FM | 网页端 SSR JSON（`window.__initStores`） | 搜索 · 分类 · 目录 · 链接导入 | 免费节目直链，付费跳官方页 |
+| 猫耳FM | 公开 `dramaapi` 搜索 / 分集接口 | 搜索 · 分类 · 目录 | 免费音轨 HLS |
+| 酷我畅听 | `tingshu.kuwo.cn` 公开搜索接口 | 搜索 · 分类 | 跳官方页 |
+| 网易云音乐电台 | 公开搜索接口（`type=1009`） | 搜索 · 分类 | 跳官方页 |
+| 红果短剧 | 解析公开分享链接中的 `series_id` / `chapter_id` | 链接导入 | 跳官方页 |
+| LibriVox | 官方 `api/feed/audiobooks` | 搜索 · 分类 · 目录 | MP3 直链 |
+| Apple 播客目录 | iTunes 公开目录 + 节目 RSS | 搜索 · 分类 · 链接导入 | RSS 音频直链 |
+| 小宇宙播客 | `feed.xyzfm.space` 公开 RSS | 订阅目录 | RSS 音频直链 |
+| 喜马拉雅公开 RSS | 创作者公开的 `.xml` feed | 订阅目录 | RSS 音频直链 |
+| 自定义 RSS | 任意公开音频 RSS | 订阅 · 链接导入 | RSS 音频直链 |
+| 好看听书网 | MacCMS 网页解析（`tongdianhua.com`） | 搜索 · 分类 · 目录 · 链接导入 | m4a 直链 |
+| 酷书网 | MacCMS 网页解析（`tingvip.com`） | 分类 · 目录 · 链接导入 | m4a 直链 |
+| 全民听书 | MacCMS 网页解析（`qmtsw.com`） | 分类 · 目录 · 链接导入 | m4a 直链 |
+| WebDAV / NAS | WebDAV `PROPFIND`，每个目录一本书 | 目录 | 直链 |
+| 本地音频 | 扫描本机目录，每个文件夹一本书 | 目录 | 本地文件 |
+
+几点说明：
+
+- 三个 MacCMS 站共用一套模板，因此由**一个可配置数据源**（`lib/sources/maccms_source.dart`）实现，站点差异只体现在 URL 前缀与分类编号上。酷书网、全民听书的站内搜索被 WAF 拦截，只提供分类浏览，应用会自动隐藏搜索入口。
+- 哔哩哔哩可在设置里填自己的 `SESSDATA`，用于读取自己账号已有的清晰度；不填也能正常使用公开内容。
+- 移动端访问本地目录受 Android 分区存储与权限限制，能读到哪些目录取决于系统授权；跨设备听书更推荐 WebDAV。
+- 网页解析类数据源转载公开内容、音频多托管于各平台 CDN，**站点改版或下线属正常现象**；解析失败时该源返回空结果而不是抛异常，应用会提示不可用。
 
 ## 界面
 
-界面已按 **Material Design 3** 重做：种子色 `#2F6B5C` 生成亮/暗两套配色，
-表格化的设计令牌、组件清单与 11 张界面截图见 [README-MD3.md](README-MD3.md)。
+界面按 Material Design 3 实现：以 `#2F6B5C` 为种子色生成亮 / 暗两套配色，页面里不出现硬编码色值。色板、字阶、圆角、组件清单与 11 张界面截图见 [docs/design.md](docs/design.md)。
+
+不联网看界面（使用离线示例数据，不访问任何真实接口）：
 
 ```bash
-# 用离线示例数据直接看界面（不访问任何真实接口）
 flutter run -t lib/demo/main.dart
 ```
 
-## 运行
+## 快速开始
 
-需要 Flutter SDK ≥ 3.50(Dart ≥ 3.14):
+不想自己编译，可以直接到 [Releases](https://github.com/ipp-agent/tingting/releases) 下载最新 APK 安装（Android）。
+
+**环境要求**
+
+| 依赖 | 版本 |
+|---|---|
+| Flutter | ≥ 3.50（Dart ≥ 3.14） |
+| JDK | 21 |
+| Android SDK | compileSdk 36 |
+
+**运行**
 
 ```bash
+git clone https://github.com/ipp-agent/tingting.git
+cd tingting
 flutter pub get
 flutter run
 ```
 
-打包 Android:
+**打包**
 
 ```bash
+# 通用 release APK
 flutter build apk --release
 ```
 
-## 合规说明
+## 构建与发布
 
-本项目只调用公开接口、公开 RSS 和用户自己拥有访问权限的内容,不破解、不绕过 DRM 或会员限制。请遵守各平台的服务条款,仅用于个人学习研究。
+CI 配置见 [.github/workflows/build.yml](.github/workflows/build.yml)，在 push / PR / 手动触发时依次执行：
 
-## 验证
+1. `flutter analyze`
+2. `flutter test`
+3. `flutter build apk --release`（通用单 APK，不做 ABI 拆分）
+4. 上传 `Tingshu-<version>.apk` 作为构建产物，保留 90 天
 
-- `flutter analyze`:No issues found
-- `flutter test`:44 个用例全部通过
-  - `test/widget_test.dart`:10 个数据源解析用例(红果链接×2、WBI 签名、喜马拉雅搜索/目录、酷我搜索、蜻蜓FM/猫耳FM/LibriVox/网易云电台)
-  - `test/core_logic_test.dart`:11 个回归用例(链接抽取、自然排序、HTML 实体、GBK/GB2312 字符集探测、历史记录落盘与旧格式兼容)
-  - `test/maccms_source_test.dart`:12 个 MacCMS 网页源解析用例(列表/目录/音频直链/链接导入,三站通用)
-  - `test/design_preview_test.dart`:11 个界面截图/渲染用例
-- 端到端真实接口:`flutter test tools/e2e_check.dart`(需网络,故放在 tools 下不进默认测试套件)— 喜马拉雅/酷我/蜻蜓FM/猫耳FM/LibriVox/网易云电台均已验证
-- CI 在每次 push / PR 上跑 analyze + test + `flutter build apk --release`,产物作为 artifact 上传;打 `v*` 标签时发布带签名的 Release APK
+打 `v*` 标签时额外发布 GitHub Release，并用 `apksigner` 校验产物不是 debug 签名。版本号取自 `pubspec.yaml`，打标签时以标签为准。
 
-## 1.2.0 更新(2026-12)
+签名密钥通过组织 secrets 注入，release job 需要以下四项：
 
-- **新增 3 个网页音频源**:好看听书网(`tongdianhua.com`)、TingVip 听书网(`tingvip.com`)、全本听书(`qmtsw.com`)。三者同为 MacCMS 模板,新增 `lib/sources/maccms_source.dart` 做通用解析:分类列表、章节目录、播放页音频直链、详情/播放链接导入;列表页按 `<li>` 条目配对书名与封面(优先取详情链接的 `title` 属性,避免被「完结,262集」之类的状态文案或截断标题污染)
-- 站点搜索若被 WAF 拦截则自动隐藏搜索入口,只保留分类浏览;音频直链播放时携带 `Referer` 头
-- 新增 `test/maccms_source_test.dart`(12 个解析回归用例)
+| Secret | 用途 |
+|---|---|
+| `KEYSTORE_BASE64` | keystore 文件的 base64 |
+| `KEYSTORE_PASSWORD` | keystore 密码 |
+| `KEY_ALIAS` | 私钥别名 |
+| `KEY_PASSWORD` | 私钥密码 |
 
-## 1.1.0 更新(2026-12)
+PR 与 fork 没有签名密钥时自动回退 debug 签名，保证编译验证仍能进行；tag 构建若读不到密钥会直接失败，避免把 debug 包发出去。
 
-- **工具链升级**:Flutter 3.0.5 → 3.50.2,Android 构建脚本迁移到 Gradle Kotlin DSL(AGP 9.3.1 / Gradle 9.5 / JDK 21),`material.dart` 迁移到官方 `material_ui` 包,依赖全部升到 Flutter 3.50 兼容版本
-- **播放体验**:后台播放通知栏/锁屏控制;自动连播下一集(可关);重启后恢复上次语速;播放按钮显示缓冲状态
-- **进度续播**:历史记录只存章节 id/标题/时长,不再每次写盘都序列化整份章节目录;落盘 10s 节流、UI 通知 2s 节流;兼容 1.0.x 旧数据
-- **搜索/发现**:聚合结果按 book.id 跨源去重并按标题相关度排序;单源失败不再整页报错,页面提示失败源并支持重试
-- **中文 RSS 乱码修复**:按 BOM → Content-Type → XML/meta 声明探测字符集,GBK/GB2312 订阅源不再乱码
-- **数据源健壮性**:播客/自定义 RSS 单 feed 失败跳过;分享文案自动抽链接;b23.tv 短链解析;B 站单 P cid 类型修复、播放请求不再携带 SESSDATA;WebDAV 文件路径与同名目录修复;天然排序(第2集在第10集前);Atom feed 支持;本地目录遍历容错
-- **收藏按钮刷新修复**:暂停时在播放页点收藏,心形会立即更新
+## 项目结构
 
-## 新增数据源的实验结果(2026-12 实测)
+```
+lib/
+├── main.dart               # 入口：初始化后台播放 → 构建 AppController
+├── app.dart                # MaterialApp、主题模式、首页壳
+├── models.dart             # Book / Chapter / Playable / SourceContext
+├── sources/
+│   ├── source.dart         # ContentSource 契约（唯一的扩展点）
+│   ├── registry.dart       # 数据源注册表
+│   ├── bilibili_source.dart / ximalaya_source.dart / qtfm_source.dart …
+│   └── maccms_source.dart  # MacCMS 模板站通用实现（3 个站点共用）
+├── services/
+│   ├── app_controller.dart # 聚合查询、去重排序、播放调度、自动连播
+│   ├── player_service.dart # just_audio 封装：倍速、定时、进度、错误上报
+│   ├── library_store.dart  # 收藏与历史，节流落盘
+│   ├── settings_store.dart # 偏好与数据源开关（SharedPreferences）
+│   ├── http_client.dart    # 统一 UA、超时重试、GBK/GB2312 解码
+│   ├── wbi.dart            # 哔哩哔哩 WBI 签名
+│   ├── rss.dart            # RSS 2.0 / Atom 解析
+│   └── text_utils.dart     # 链接抽取、自然排序、HTML 实体
+├── ui/                     # 发现 / 搜索 / 书架 / 设置 / 详情 / 播放器 / MD3 主题
+└── demo/                   # 离线演示入口与示例数据
+test/                       # 单元与渲染测试
+tools/e2e_check.dart        # 真实接口端到端检查（不进默认测试套件）
+```
 
-调研参考仓库后逐一实测各站点,结论如下:
+**一次播放请求的流转**
 
-| 站点 | 实测结果 | 处理 |
+```
+UI ──► AppController.play(book, chapter)
+         │
+         ├─ SourceRegistry.get(book.sourceId)  →  ContentSource
+         ├─ source.resolve(book, chapter)      →  Playable
+         └─ PlayerService.play(...)            →  just_audio
+                                                  ├─ audio / HLS：应用内播放
+                                                  └─ external：交给 url_launcher 打开官方页
+```
+
+设置、书架、播放器都是 `ChangeNotifier`，由 `AppController` 汇聚后通知界面，没有引入额外的状态管理依赖。
+
+## 新增数据源
+
+实现 `ContentSource` 即可，界面与播放链路无需改动：
+
+```dart
+class MySource extends ContentSource {
+  @override
+  String get id => 'my_source';
+
+  @override
+  String get name => '我的数据源';
+
+  @override
+  String get description => '一句话说明这个源提供什么内容。';
+
+  @override
+  bool get supportsSearch => true;
+
+  @override
+  bool get supportsCatalog => false;
+
+  @override
+  bool get supportsImport => false;
+
+  @override
+  Future<List<Book>> search(String keyword, {int page = 1}) async {
+    // 返回 Book.create(sourceId: id, rawId: ..., title: ...)
+  }
+
+  @override
+  Future<Playable> resolve(Book book, Chapter chapter) async {
+    return Playable(kind: PlayableKind.audio, url: 'https://…/a.mp3');
+  }
+}
+```
+
+然后在 `lib/sources/registry.dart` 的列表里加一个实例。`supportsSearch` / `supportsCatalog` / `supportsImport` 决定界面是否为该源显示搜索框、分类和导入入口；`resolve` 返回 `PlayableKind.external` 表示交给官方页面播放。
+
+各站点的可用性调研结论（哪些接口还活着、哪些需要登录、哪些已下线）整理在 [docs/source-research.md](docs/source-research.md)，加新源前可以先看一眼，避免重复踩坑。
+
+## 测试
+
+```bash
+flutter analyze   # 应为 No issues found
+flutter test      # 44 个用例
+```
+
+| 文件 | 用例数 | 覆盖内容 |
 |---|---|---|
-| 喜马拉雅 `revision/search` + `revision/album` | ✅ 可用,无需登录 | 已接入(搜索/分类/目录) |
-| 酷我 `tingshu.kuwo.cn` 搜索 | ✅ 可用;曲目列表接口已 404 | 接入搜索,播放跳官方页 |
-| 懒人听书 `m.lrts.me/ajax` | ❌ 返回"需要登录" | 未接入 |
-| 喜马拉雅 `revision/play/v1/audio` | ❌ 播放接口已失效 | 播放改跳官方页 |
-| 订阅源域名 `s3-us-east-1.ossfiles.com` | ❌ DNS 无法解析 | 未接入 |
-| 其余 30+ 站点 | 多数需 WebView / 登录 / 已失活 | 未接入 |
+| `test/widget_test.dart` | 10 | 数据源解析：红果链接、WBI 签名、喜马拉雅、酷我、蜻蜓FM、猫耳FM、LibriVox、网易云电台 |
+| `test/core_logic_test.dart` | 11 | 链接抽取、自然排序、HTML 实体、GBK/GB2312 探测、历史记录落盘与旧格式兼容 |
+| `test/maccms_source_test.dart` | 12 | MacCMS 列表 / 目录 / 音频直链 / 链接导入，三个站点通用 |
+| `test/design_preview_test.dart` | 11 | 界面渲染与截图 |
 
-音频播放这一环,喜马拉雅/酷我/蜻蜓FM/网易云都选择**跳转官方页面**而非内嵌直链,这是为了尊重版权与登录态——不破解、不绕过 VIP。要获得完整内嵌播放体验,正道是接入平台官方授权 API。
+连真实接口的端到端检查需要网络，因此单独放在 `tools/` 下，不参与 CI 与默认测试：
 
-## 2026-12 第二轮全网听书源实测
+```bash
+flutter test tools/e2e_check.dart
+```
 
-再次按参考仓库与公开资料逐一探测,结论如下:
+## 已知限制
 
-| 站点 | 实测结果 | 处理 |
-|---|---|---|
-| 蜻蜓FM `m.qtfm.cn/search/all/{kw}/` | ✅ 网页 SSR JSON 可用;专辑页含节目列表;节目页含免费 `audioUrl` | 已接入(搜索/目录/免费播放) |
-| 猫耳FM `dramaapi/search` / `getdrama` / `getsound` | ✅ 可用;免费音轨返回公开 HLS | 已接入(搜索/目录/免费播放) |
-| LibriVox `api/feed/audiobooks` | ✅ `q` 关键词搜索 + `extended=1` 分段/MP3 均可用;音频托管在 archive.org,部分网络环境可能不可达 | 已接入(搜索/目录/直接播放) |
-| 网易云音乐 `api/search/get/web?type=1009` | ✅ 搜索可用;节目列表接口需 `weapi` 加密 | 接入搜索,播放跳官方页 |
-| 懒人听书 `m.lrts.me/ajax` | ❌ `apiStatus=485`「需要登录」 | 未接入 |
-| 荔枝FM | ❌ 新版 Next.js,旧 `/api/search` 返回 404,未找到公开 JSON | 未接入 |
-| 搜狗听书 `as.sogou.com/ting/pages/*` | ❌ `querylist` 已 405/返回应用页,接口下线 | 未接入 |
-| 听书宝 / 海洋听书 / 有声小说吧 / 56听书 | ❌ 502 或域名失效 | 未接入 |
-| 天方听书 / 5ips / 中国评书网 | ❌ 403 / 域名停放或跳转 | 未接入 |
-| 听中国 `tingchina.com` | ❌ 域名疑似被劫持到体育站,内容不可信 | 未接入 |
-| 云听 `radio.cn` | ❌ 纯前端页面,未发现公开 JSON 接口 | 未接入 |
-| Internet Archive `advancedsearch` | ❌ 本环境请求不可达(TLS/网络) | 未接入 |
+- 仅支持 Android；后台播放与通知栏控制依赖 Android 媒体会话，其他平台未适配。
+- 部分平台只提供加密或需登录的播放接口，这些源只能「搜索 + 跳官方页」，无法内嵌播放。
+- 网页解析类数据源依赖站点模板，站点改版后需要同步更新解析规则。
+- 移动端本地音频受分区存储限制，能读到哪些目录取决于系统授权。
+- 第三方源的内容可用性不受本项目控制。
 
-## 2026-12 第三轮实测(用户指定站点)
+## 合规与免责
 
-按用户提供的 6 个站点逐一探测,结论如下:
+本项目只调用**公开接口、公开 RSS**，以及用户自己拥有访问权限的内容（WebDAV、本地文件），不破解 DRM、不绕过会员与付费限制。需要登录或付费的内容一律跳转官方页面。
 
-| 站点 | 实测结果 | 处理 |
-|---|---|---|
-| 好看听书网 `tongdianhua.com` | ✅ MacCMS 模板:分类页 36 本/页、搜索可用、详情页给出分集播放页、播放页可提取喜马拉雅 CDN 的 `.m4a` 音频直链 | 已接入(分类/搜索/目录/内嵌播放) |
-| TingVip `tingvip.com` | ✅ MacCMS 模板:分类页 36 本/页、详情与播放页结构同上、音频直链可播;站内搜索被「系统安全验证」WAF 拦截 | 已接入(分类/目录/内嵌播放,无搜索) |
-| 全本听书 `qmtsw.com` | ✅ MacCMS 模板:分类页 16 本/页(含 217 集长篇)、播放页音频直链可播;站内搜索同样被 WAF 拦截,且页面响应较慢 | 已接入(分类/目录/内嵌播放,无搜索) |
-| 书音阁 `shuyinge.com` | ❌ 有声书资源分享站,音频以「夸克网盘打包下载」形式提供,无在线流式地址 | 未接入 |
-| 爱书典 `ishudian.com` | ❌ 实为文字小说阅读站(`/mp3/**` 也是小说阅读页),无音频 | 未接入 |
-| 小鱼速读 `xysudu.com` | ❌ 凡科建站的索引页,条目全部指向 B 站视频,站内无自有音频 | 未接入(后续可考虑做「外部打开」索引源) |
+所有内容版权归原平台与创作者所有。请遵守各平台服务条款，仅将本项目用于个人学习与研究，不要用于分发或商业用途。
 
-> 这三个可播放站点均为搬运公开内容的第三方网页源,音频直链托管在喜马拉雅 CDN。仅供个人学习研究,请遵守站点条款与版权要求。
+## 致谢
+
+- 数据源设计与站点清单参考了 [yougeyouge90/tingshu](https://github.com/yougeyouge90/tingshu)（「我的听书」）。原项目书源是编译后的 Java / Kotlin 包，Flutter 无法直接加载，因此这里只移植了仍可用的公开 JSON 接口，并重写了播放层。
+- 播放与后台控制基于 [just_audio](https://github.com/ryanheise/just_audio) 与 [audio_service](https://github.com/ryanheise/audio_service)。
+
+## 版本记录
+
+见 [CHANGELOG.md](CHANGELOG.md)。

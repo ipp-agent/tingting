@@ -167,21 +167,28 @@ class BookCard extends StatelessWidget {
     required this.book,
     required this.onTap,
     this.sourceLabel = '',
+    this.live = false,
   });
 
   final Book book;
   final VoidCallback onTap;
   final String sourceLabel;
 
+  /// 电台直播：封面上打 LIVE 角标，副标题不再显示集数。
+  final bool live;
+
   @override
   Widget build(BuildContext context) {
     final ThemeData theme = Theme.of(context);
     final ColorScheme scheme = theme.colorScheme;
-    final String meta = <String>[
-      if (book.author.isNotEmpty) book.author,
-      if (book.chapters.isNotEmpty) '${book.chapters.length} 集',
-      if (book.author.isEmpty && book.chapters.isEmpty) sourceLabel,
-    ].where((String value) => value.isNotEmpty).join(' · ');
+    // 直播卡的角标已经标了「直播」，副标题就用来放电台的分类 / 码率。
+    final String meta = live
+        ? (book.description.isEmpty ? '正在直播' : book.description)
+        : <String>[
+            if (book.author.isNotEmpty) book.author,
+            if (book.chapters.isNotEmpty) '${book.chapters.length} 集',
+            if (book.author.isEmpty && book.chapters.isEmpty) sourceLabel,
+          ].where((String value) => value.isNotEmpty).join(' · ');
 
     return InkWell(
       onTap: onTap,
@@ -191,11 +198,17 @@ class BookCard extends StatelessWidget {
         children: <Widget>[
           AspectRatio(
             aspectRatio: 3 / 4,
-            child: CoverImage(
-              url: book.coverUrl,
-              title: book.title,
-              radius: AppTheme.rLg,
-              showPlayBadge: true,
+            child: Stack(
+              fit: StackFit.expand,
+              children: <Widget>[
+                CoverImage(
+                  url: book.coverUrl,
+                  title: book.title,
+                  radius: AppTheme.rLg,
+                  showPlayBadge: true,
+                ),
+                if (live) Positioned(top: 8, left: 8, child: const LiveBadge()),
+              ],
             ),
           ),
           const SizedBox(height: 10),
@@ -936,6 +949,44 @@ class NavDrawerButton extends StatelessWidget {
       size: 44,
       iconSize: 22,
       onPressed: () => Scaffold.of(context).openDrawer(),
+    );
+  }
+}
+
+/// 直播角标：一个红点 + LIVE。
+class LiveBadge extends StatelessWidget {
+  const LiveBadge({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+      decoration: BoxDecoration(
+        color: const Color(0xFFB3261E).withValues(alpha: 0.92),
+        borderRadius: BorderRadius.circular(999),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: <Widget>[
+          Container(
+            width: 6,
+            height: 6,
+            decoration: const BoxDecoration(
+              color: Colors.white,
+              shape: BoxShape.circle,
+            ),
+          ),
+          const SizedBox(width: 5),
+          Text(
+            '直播',
+            style: Theme.of(context).textTheme.labelSmall!.copyWith(
+              color: Colors.white,
+              fontWeight: FontWeight.w600,
+              height: 1,
+            ),
+          ),
+        ],
+      ),
     );
   }
 }

@@ -9,6 +9,7 @@ import 'missevan_source.dart';
 import 'netease_radio_source.dart';
 import 'podcast_source.dart';
 import 'qtfm_source.dart';
+import 'radio_source.dart';
 import 'rss_source.dart';
 import 'source.dart';
 import 'tingshuwang_source.dart';
@@ -21,6 +22,7 @@ class SourceRegistry {
     : _sources =
           sources ??
           <ContentSource>[
+            RadioSource(),
             BilibiliSource(),
             HongguoSource(),
             XimalayaSource(),

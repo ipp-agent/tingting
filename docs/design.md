@@ -34,6 +34,7 @@
 |---|---|
 | 书源（首页） | 大标题页头 + 抽屉按钮 + 搜索 / 导入按钮 + 按组排列的书源卡片（图标、名称、描述、能力胶囊） |
 | 书源内容 | 顶部 AppBar 显示书源名与描述，第二条导航是**该书源自己的模块**，下面是三列封面网格 |
+| 电台直播 | 与书源内容页同构，卡片封面带红色 LIVE 角标，副标题显示电台分类 / 码率 |
 | 搜索 | 胶囊搜索栏（清空 / 提交按钮内嵌）+ 搜索范围胶囊 + 热门搜索 + 结果卡片 |
 | 收藏 | 大标题 + 抽屉按钮 + 三列封面网格 |
 | 历史 | 大标题 + 清空按钮 + 带进度条与当前集的横向卡片 |
@@ -59,6 +60,7 @@
 | `SourceCard` / `SourceGlyph` | `lib/ui/sources_page.dart` | 书源卡片与首字图标（无 logo 时的确定性色块） |
 | `AppDrawer` | `lib/ui/app_drawer.dart` | 侧边导航：播放 / 内容 / 工具 |
 | `NavDrawerButton` | `lib/ui/widgets.dart` | 大标题左侧的抽屉按钮 |
+| `LiveBadge` | `lib/ui/widgets.dart` | 直播角标（红点 +「直播」） |
 
 ## 深色模式与字体封面
 
@@ -88,6 +90,6 @@ flutter run -t lib/demo/main.dart
 flutter test test/design_preview_test.dart --update-goldens
 ```
 
-`lib/demo/` 是一个只读的示例数据源：几个虚构的「数据源」、一批书籍、若干收藏与收听记录，以及一个「正在播放」状态，用来把每个界面都摆到有内容的样子。`test/design_preview_test.dart` 用这份数据把 12 个界面渲染成 PNG，并以 golden 方式比对，改样式时不会悄悄改坏版式。
+`lib/demo/` 是一个只读的示例数据源：几个虚构的「数据源」、一批书籍、若干收藏与收听记录，以及一个「正在播放」状态，用来把每个界面都摆到有内容的样子。`test/design_preview_test.dart` 用这份数据把 14 个界面渲染成 PNG，并以 golden 方式比对，改样式时不会悄悄改坏版式。
 
 > 截图里的中文字体来自系统 Noto Sans CJK，仓库不放字体文件（体积太大）。找不到字体时（例如 CI），界面退回测试字体、逐像素比对自动跳过，只保留「渲染不报错」的冒烟检查。本地想看真实截图时用 `PREVIEW_FONT_DIR=/path/to/fonts flutter test test/design_preview_test.dart`。

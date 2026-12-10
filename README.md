@@ -11,14 +11,14 @@
   <tr>
     <td align="center"><img src="screenshots/01-sources-light.png" width="210" alt="书源"></td>
     <td align="center"><img src="screenshots/06-source-browse.png" width="210" alt="书源内容"></td>
-    <td align="center"><img src="screenshots/10-player-light.png" width="210" alt="播放器"></td>
-    <td align="center"><img src="screenshots/02-sources-dark.png" width="210" alt="深色模式"></td>
+    <td align="center"><img src="screenshots/14-player-live.png" width="210" alt="直播播放器"></td>
+    <td align="center"><img src="screenshots/13-radio.png" width="210" alt="电台直播"></td>
   </tr>
   <tr>
     <td align="center">书源</td>
     <td align="center">书源内容</td>
-    <td align="center">播放器</td>
-    <td align="center">深色模式</td>
+    <td align="center">直播播放器</td>
+    <td align="center">电台直播</td>
   </tr>
 </table>
 
@@ -26,7 +26,7 @@
 
 拾音听书把「内容」和「客户端」拆成两层：客户端只负责发现、目录、播放、书架这些通用能力，所有书籍和音频都由实现了 `ContentSource` 接口的数据源提供。新增一个站点，只需要写一个数据源类并在注册表里加一行，界面和播放链路都不用改。
 
-内置 18 个数据源，覆盖三类来源：
+内置 19 个数据源，覆盖三类来源：
 
 | 来源类型 | 说明 | 例子 |
 |---|---|---|
@@ -44,7 +44,7 @@
 
 ```
 书源（首页）
-├── 书源列表：在线内容 / 播客与订阅 / 网页听书 / 本地与网盘
+├── 书源列表：在线内容 / 电台直播 / 播客与订阅 / 网页听书 / 本地与网盘
 │   └── 进入某个书源 → 二级导航 = 该书源的模块（分类）→ 内容网格 → 详情 → 播放
 ├── 搜索：顶栏进入，可跨源聚合，也可只在某个书源内搜
 ├── 收藏
@@ -61,12 +61,14 @@
 - 首页就是书源列表：按「在线内容 / 播客与订阅 / 网页听书 / 本地与网盘」分组，每个源标出它支持的能力
 - 点进一个书源，第二条导航栏换成**这个源自己的模块**（分类），下面的内容跟着模块走；换源就换一套模块
 - 本地音频、WebDAV 也是书源，没有单独的「本地书库」入口
+- 电台是其中一组书源（电台直播）：新闻 / 音乐 / 交通 / 文艺 / 娱乐 / 资讯 六个模块，卡片带 LIVE 角标，点一下直接开播
 - 多源聚合搜索：并发查询所有已启用数据源，按 `book.id` 去重，再按标题 / 作者相关度排序
 - 也可以在单个书源内搜索；单源失败不拖垮整页，页面提示是哪几个源不可用并支持重试
 
 **播放**
 
 - 在线播放、0.75×–3× 倍速、15 / 30 / 60 / 90 分钟定时关闭
+- **电台直播**：直播流没有总时长，播放页显示「直播中 · 不支持拖动进度」，不显示进度条与倍速；直播不计入收听历史
 - 后台播放：通知栏与锁屏控制（`just_audio_background` + `audio_service`）
 - 自动连播：一集播完自动进入同书下一集，可在设置里关闭
 - 进度续播：章节级书签，重启后从上次位置继续；倍速同样会被记住
@@ -88,6 +90,7 @@
 
 | 数据源 | 接入方式 | 能力 | 播放 |
 |---|---|---|---|
+| 电台直播 | radio-browser 公开目录（中国区，按点击量排序） | 搜索 · 6 个分类 · 直播 | 直播流直连 |
 | 哔哩哔哩 | 公开 `view` / `playurl` 接口，WBI 签名 | 搜索 · 分类 · 分 P · 链接导入 | 音频流直链 |
 | 喜马拉雅 | 公开搜索 / 专辑详情接口 | 搜索 · 分类 · 目录 | 跳官方页 |
 | 蜻蜓FM | 网页端 SSR JSON（`window.__initStores`） | 搜索 · 分类 · 目录 · 链接导入 | 免费节目直链，付费跳官方页 |
@@ -117,7 +120,7 @@
 
 ## 界面
 
-界面按 Material Design 3 实现：以 `#2F6B5C` 为种子色生成亮 / 暗两套配色，页面里不出现硬编码色值。色板、字阶、圆角、组件清单与 12 张界面截图见 [docs/design.md](docs/design.md)。
+界面按 Material Design 3 实现：以 `#2F6B5C` 为种子色生成亮 / 暗两套配色，页面里不出现硬编码色值。色板、字阶、圆角、组件清单与 14 张界面截图见 [docs/design.md](docs/design.md)。
 
 不联网看界面（使用离线示例数据，不访问任何真实接口）：
 
@@ -265,7 +268,7 @@ class MySource extends ContentSource {
 
 ```bash
 flutter analyze   # 应为 No issues found
-flutter test      # 57 个用例
+flutter test      # 66 个用例
 ```
 
 | 文件 | 用例数 | 覆盖内容 |
@@ -274,8 +277,9 @@ flutter test      # 57 个用例
 | `test/core_logic_test.dart` | 11 | 链接抽取、自然排序、HTML 实体、GBK/GB2312 探测、历史记录落盘与旧格式兼容 |
 | `test/maccms_source_test.dart` | 12 | MacCMS 列表 / 目录 / 音频直链 / 链接导入，三个站点通用 |
 | `test/tingshuwang_source_test.dart` | 9 | 听书网列表 / 章节排序 / 音频直链 / 链接导入 |
+| `test/radio_source_test.dart` | 7 | 电台条目解析、直播章节、缺字段跳过、live 标记序列化 |
 | `test/home_navigation_test.dart` | 3 | 底栏只有书源 / 收藏 / 历史，点书源切换二级模块，抽屉进设置 |
-| `test/design_preview_test.dart` | 11 | 界面渲染与截图 |
+| `test/design_preview_test.dart` | 14 | 界面渲染与截图（含电台页、直播播放器） |
 
 连真实接口的端到端检查需要网络，因此单独放在 `tools/` 下，不参与 CI 与默认测试：
 

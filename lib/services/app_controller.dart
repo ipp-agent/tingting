@@ -111,6 +111,7 @@ class AppController extends ChangeNotifier {
     if (book != null &&
         chapter != null &&
         !player.isExternal &&
+        !player.isLive &&
         player.position.inMilliseconds > 500) {
       // 内存立即更新，落盘由 LibraryStore 节流。
       library.saveProgress(book, chapter, player.position, notify: false);

@@ -193,6 +193,16 @@ void main() {
     await _expectScreen(tester, '06-source-browse.png');
   });
 
+  testWidgets('电台直播', (WidgetTester tester) async {
+    final AppController controller = await _controller();
+    await _pumpScreen(
+      tester,
+      controller,
+      const SourceBrowsePage(sourceId: 'demo-radio'),
+    );
+    await _expectScreen(tester, '13-radio.png');
+  });
+
   testWidgets('收藏', (WidgetTester tester) async {
     final AppController controller = await _controller();
     await _pumpScreen(
@@ -225,6 +235,15 @@ void main() {
     final AppController controller = await _controller();
     await _pumpScreen(tester, controller, const PlayerPage(), dark: true);
     await _expectScreen(tester, '11-player-dark.png');
+  });
+
+  testWidgets('播放器 · 直播', (WidgetTester tester) async {
+    SharedPreferences.setMockInitialValues(<String, Object>{});
+    final AppController controller = await createDemoController();
+    loadDemoRadioPlayback(controller);
+    addTearDown(controller.dispose);
+    await _pumpScreen(tester, controller, const PlayerPage());
+    await _expectScreen(tester, '14-player-live.png');
   });
 
   testWidgets('设置页', (WidgetTester tester) async {

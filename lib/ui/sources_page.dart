@@ -22,6 +22,7 @@ class SourcesPage extends StatelessWidget {
 
   static const List<String> _groupOrder = <String>[
     '在线内容',
+    '电台直播',
     '播客与订阅',
     '网页听书',
     '本地与网盘',

@@ -91,6 +91,24 @@ class AppHttpClient {
     return decoded;
   }
 
+  /// 取 JSON 数组（电台目录这类接口直接返回 `[...]`）。
+  Future<List<dynamic>> getJsonList(
+    Uri uri, {
+    Map<String, String> extraHeaders = const <String, String>{},
+  }) async {
+    final response = await get(uri, extraHeaders: extraHeaders);
+    if (response.statusCode < 200 || response.statusCode >= 300) {
+      throw Exception('HTTP ${response.statusCode}: ${uri.host}');
+    }
+    final dynamic decoded = jsonDecode(
+      utf8.decode(response.bodyBytes, allowMalformed: true),
+    );
+    if (decoded is! List) {
+      throw Exception('响应不是 JSON 数组: ${uri.host}');
+    }
+    return decoded;
+  }
+
   Future<String> getText(
     Uri uri, {
     Map<String, String> extraHeaders = const <String, String>{},

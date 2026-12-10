@@ -69,6 +69,10 @@ class _SourceBrowsePageState extends State<SourceBrowsePage> {
   }
 
   Future<void> _openBook(Book book) async {
+    if (book.extra['live'] == true) {
+      await _playLive(book);
+      return;
+    }
     final Book detailed = await AppScope.of(context).openBook(book);
     if (!mounted) return;
     await Navigator.push(
@@ -77,6 +81,22 @@ class _SourceBrowsePageState extends State<SourceBrowsePage> {
         builder: (BuildContext context) => BookDetailPage(book: detailed),
       ),
     );
+  }
+
+  /// 电台没有目录，点一下就直接开播，靠底部迷你播放器继续操作。
+  Future<void> _playLive(Book book) async {
+    final AppController app = AppScope.of(context);
+    try {
+      final Book detailed = await app.openBook(book);
+      if (detailed.chapters.isEmpty) {
+        throw Exception('这个电台暂时没有直播地址');
+      }
+      await app.play(detailed, detailed.chapters.first);
+    } catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text('播放失败：$error')));
+    }
   }
 
   Future<void> _import() async {
@@ -227,7 +247,11 @@ class _SourceBrowsePageState extends State<SourceBrowsePage> {
         itemCount: _books.length,
         itemBuilder: (BuildContext context, int index) {
           final Book book = _books[index];
-          return BookCard(book: book, onTap: () => _openBook(book));
+          return BookCard(
+            book: book,
+            live: book.extra['live'] == true,
+            onTap: () => _openBook(book),
+          );
         },
       ),
     );

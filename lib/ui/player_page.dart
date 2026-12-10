@@ -27,7 +27,7 @@ class MiniPlayer extends StatelessWidget {
             : player.position.inSeconds / player.duration.inSeconds;
         return MiniPlayerBar(
           book: book,
-          chapterTitle: player.chapter?.title ?? '',
+          chapterTitle: player.isLive ? '正在直播' : (player.chapter?.title ?? ''),
           progress: progress,
           playing: player.isPlaying,
           isExternal: player.isExternal,
@@ -205,12 +205,13 @@ class PlayerPage extends StatelessWidget {
             speed: player.speed,
             sleepText: player.sleepRemainingText,
             isExternal: player.isExternal,
+            live: player.isLive,
             error: player.error,
             onBack: () => Navigator.maybePop(context),
-            onSeek: player.seek,
+            onSeek: player.isLive ? null : player.seek,
             onPlayPause: player.isExternal ? null : player.playPause,
-            onPrevious: () => _playIndex(context, -1),
-            onNext: () => _playIndex(context, 1),
+            onPrevious: player.isLive ? null : () => _playIndex(context, -1),
+            onNext: player.isLive ? null : () => _playIndex(context, 1),
             onOpenSource: () {
               final String url = book.sourceUrl;
               if (url.isNotEmpty) launchExternal(context, url);
@@ -248,6 +249,7 @@ class PlayerView extends StatelessWidget {
     required this.speed,
     this.sleepText = '',
     this.isExternal = false,
+    this.live = false,
     this.error,
     this.favorite = false,
     this.onBack,
@@ -272,6 +274,7 @@ class PlayerView extends StatelessWidget {
   final double speed;
   final String sleepText;
   final bool isExternal;
+  final bool live;
   final String? error;
   final bool favorite;
   final VoidCallback? onBack;
@@ -367,6 +370,8 @@ class PlayerView extends StatelessWidget {
                           const SizedBox(height: 20),
                           if (isExternal)
                             _externalNotice(context)
+                          else if (live)
+                            _liveNotice(context)
                           else ...<Widget>[
                             Slider(
                               value: value,
@@ -510,13 +515,14 @@ class PlayerView extends StatelessWidget {
     return Row(
       mainAxisAlignment: MainAxisAlignment.center,
       children: <Widget>[
-        IconButton(
-          iconSize: 34,
-          icon: const Icon(Icons.skip_previous_rounded),
-          tooltip: '上一集',
-          onPressed: onPrevious,
-        ),
-        const SizedBox(width: 20),
+        if (!live)
+          IconButton(
+            iconSize: 34,
+            icon: const Icon(Icons.skip_previous_rounded),
+            tooltip: '上一集',
+            onPressed: onPrevious,
+          ),
+        if (!live) const SizedBox(width: 20),
         SizedBox(
           width: 76,
           height: 76,
@@ -544,13 +550,15 @@ class PlayerView extends StatelessWidget {
             ),
           ),
         ),
-        const SizedBox(width: 20),
-        IconButton(
-          iconSize: 34,
-          icon: const Icon(Icons.skip_next_rounded),
-          tooltip: '下一集',
-          onPressed: onNext,
-        ),
+        if (!live) ...<Widget>[
+          const SizedBox(width: 20),
+          IconButton(
+            iconSize: 34,
+            icon: const Icon(Icons.skip_next_rounded),
+            tooltip: '下一集',
+            onPressed: onNext,
+          ),
+        ],
       ],
     );
   }
@@ -561,12 +569,13 @@ class PlayerView extends StatelessWidget {
     return Row(
       mainAxisAlignment: MainAxisAlignment.spaceEvenly,
       children: <Widget>[
-        _actionPill(
-          context,
-          icon: Icons.speed_rounded,
-          label: '${speed.toString().replaceAll('.0', '')}x',
-          onTap: () => _showSpeedSheet(context),
-        ),
+        if (!live)
+          _actionPill(
+            context,
+            icon: Icons.speed_rounded,
+            label: '${speed.toString().replaceAll('.0', '')}x',
+            onTap: () => _showSpeedSheet(context),
+          ),
         _actionPill(
           context,
           icon: Icons.bedtime_outlined,
@@ -623,6 +632,31 @@ class PlayerView extends StatelessWidget {
             ],
           ),
         ),
+      ),
+    );
+  }
+
+  Widget _liveNotice(BuildContext context) {
+    final ThemeData theme = Theme.of(context);
+    final ColorScheme scheme = theme.colorScheme;
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+      decoration: BoxDecoration(
+        color: scheme.errorContainer.withValues(alpha: 0.35),
+        borderRadius: BorderRadius.circular(AppTheme.rMd),
+      ),
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: <Widget>[
+          const LiveBadge(),
+          const SizedBox(width: 10),
+          Text(
+            '直播中 · 不支持拖动进度',
+            style: theme.textTheme.bodySmall!.copyWith(
+              color: scheme.onSurfaceVariant,
+            ),
+          ),
+        ],
       ),
     );
   }

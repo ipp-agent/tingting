@@ -9,11 +9,15 @@ class Playable {
   final Map<String, String> headers;
   final String? mimeType;
 
+  /// 直播流：没有总时长、不能拖动进度，进度也不写进历史记录。
+  final bool live;
+
   const Playable({
     required this.kind,
     required this.url,
     this.headers = const <String, String>{},
     this.mimeType,
+    this.live = false,
   });
 
   Map<String, dynamic> toJson() => <String, dynamic>{
@@ -21,6 +25,7 @@ class Playable {
     'url': url,
     'headers': headers,
     'mimeType': mimeType,
+    'live': live,
   };
 
   factory Playable.fromJson(Map<String, dynamic> json) => Playable(
@@ -30,6 +35,7 @@ class Playable {
       (dynamic k, dynamic v) => MapEntry<String, String>('$k', '$v'),
     ),
     mimeType: json['mimeType'] as String?,
+    live: json['live'] as bool? ?? false,
   );
 }
 

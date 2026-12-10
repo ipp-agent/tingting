@@ -64,6 +64,9 @@ class PlayerService extends ChangeNotifier {
   double get speed => _speed;
   String? get error => _error;
   bool get isExternal => _playable?.kind == PlayableKind.external;
+
+  /// 直播流：没有总时长、不能 seek，进度也不该写进历史。
+  bool get isLive => _playable?.live ?? false;
   Duration? get sleepRemaining {
     final end = _sleepEndsAt;
     if (end == null) return null;
@@ -104,7 +107,7 @@ class PlayerService extends ChangeNotifier {
         ),
       );
       await _player.setSpeed(_speed);
-      if (startAt > Duration.zero) {
+      if (!playable.live && startAt > Duration.zero) {
         await _player.seek(startAt);
       }
       await _player.play();
@@ -153,11 +156,12 @@ class PlayerService extends ChangeNotifier {
     Duration position = Duration.zero,
     Duration duration = Duration.zero,
     bool playing = false,
+    bool live = false,
   }) {
     _previewMode = true;
     _book = book;
     _chapter = chapter;
-    _playable = const Playable(kind: PlayableKind.audio, url: '');
+    _playable = Playable(kind: PlayableKind.audio, url: '', live: live);
     _position = position;
     _duration = duration;
     _isPlaying = playing;

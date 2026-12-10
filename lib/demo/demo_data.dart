@@ -122,6 +122,42 @@ List<String> _episodes(String prefix, int count) =>
     List<String>.generate(count, (int i) => '$prefix · 第 ${i + 1} 集');
 
 /// 六个示例数据源，覆盖「发现 / 搜索 / 导入 / 只有目录」几种形态。
+List<Book> _demoRadioStations() {
+  const List<List<String>> stations = <List<String>>[
+    <String>['中国之声', '新闻', '国家广播电台新闻频率'],
+    <String>['音乐之声', '音乐', '流行音乐与榜单'],
+    <String>['经济之声', '新闻', '财经资讯与评论'],
+    <String>['北京交通广播', '交通', '路况播报与出行服务'],
+    <String>['上海新闻广播', '新闻', '本地新闻与民生'],
+    <String>['经典音乐广播', '音乐', '古典与轻音乐'],
+  ];
+  return <Book>[
+    for (final List<String> item in stations)
+      Book.create(
+        sourceId: 'demo-radio',
+        rawId: 'radio-${item[0]}',
+        title: item[0],
+        description: item[2],
+        category: item[1],
+        chapters: <Chapter>[
+          Chapter(
+            id: 'radio-${item[0]}:live',
+            title: '正在直播',
+            url: 'https://example.com/live/${item[1]}.mp3',
+            extra: <String, dynamic>{
+              'audio': 'https://example.com/live/${item[1]}.mp3',
+              'live': true,
+            },
+          ),
+        ],
+        extra: <String, dynamic>{
+          'live': true,
+          'stream': 'https://example.com/live/${item[1]}.mp3',
+        },
+      ),
+  ];
+}
+
 List<ContentSource> demoSources() {
   final List<Book> ximalaya = <Book>[
     _book(
@@ -265,7 +301,17 @@ List<ContentSource> demoSources() {
     ),
   ];
 
+  final List<Book> radio = _demoRadioStations();
+
   return <ContentSource>[
+    DemoSource(
+      id: 'demo-radio',
+      name: '电台直播',
+      description: '新闻、音乐、交通广播的公开直播流，点开即听',
+      categories: const <String>['新闻', '音乐', '交通'],
+      group: '电台直播',
+      books: radio,
+    ),
     DemoSource(
       id: 'demo-ximalaya',
       name: '喜马拉雅',
@@ -316,9 +362,11 @@ List<ContentSource> demoSources() {
 
 /// 首页 / 书架 / 播放器需要的初始状态：几本收藏 + 几条收听记录。
 void seedDemoLibrary(LibraryStore library) {
+  // 电台只有一个直播章节，不能用来播种「听到第几集」这类进度。
   final List<Book> all = <Book>[
     for (final ContentSource source in demoSources())
-      if (source is DemoSource) ...source.books,
+      if (source is DemoSource)
+        ...source.books.where((Book book) => book.chapters.length >= 6),
   ];
   if (all.length < 4) return;
 
@@ -343,6 +391,20 @@ void seedDemoLibrary(LibraryStore library) {
   );
 }
 
+/// 演示用的「正在听电台」状态。
+void loadDemoRadioPlayback(AppController controller) {
+  final DemoSource source = demoSources().cast<DemoSource>().firstWhere(
+    (DemoSource item) => item.id == 'demo-radio',
+  );
+  final Book book = source.books.first;
+  controller.player.loadPreviewState(
+    book: book,
+    chapter: book.chapters.first,
+    playing: true,
+    live: true,
+  );
+}
+
 /// 组装一个完全离线的控制器。
 Future<AppController> createDemoController({bool seed = true}) async {
   final SharedPreferences prefs = await SharedPreferences.getInstance();
@@ -363,7 +425,9 @@ Future<AppController> createDemoController({bool seed = true}) async {
 
 /// 演示用的「正在播放」状态。
 void loadDemoPlayback(AppController controller) {
-  final DemoSource source = demoSources().first as DemoSource;
+  final DemoSource source = demoSources().cast<DemoSource>().firstWhere(
+    (DemoSource item) => item.id == 'demo-ximalaya',
+  );
   final Book book = source.books.first;
   final Chapter chapter = book.chapters[3];
   controller.player.loadPreviewState(

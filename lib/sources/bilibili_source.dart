@@ -207,12 +207,14 @@ class BilibiliSource extends ContentSource {
 
     final audioList = data['dash']?['audio'];
     if (audioList is List && audioList.isNotEmpty) {
-      final sorted = List<Map>.from(audioList.map((dynamic e) => e as Map))
-        ..sort((Map a, Map b) {
-          final left = int.tryParse('${a['bandwidth'] ?? 0}') ?? 0;
-          final right = int.tryParse('${b['bandwidth'] ?? 0}') ?? 0;
-          return right.compareTo(left);
-        });
+      final sorted =
+          List<Map<String, dynamic>>.from(
+            audioList.map((dynamic e) => e as Map<String, dynamic>),
+          )..sort((Map<String, dynamic> a, Map<String, dynamic> b) {
+            final left = int.tryParse('${a['bandwidth'] ?? 0}') ?? 0;
+            final right = int.tryParse('${b['bandwidth'] ?? 0}') ?? 0;
+            return right.compareTo(left);
+          });
       final first = sorted.first;
       final url = first['baseUrl'] ?? first['base_url'];
       if (url != null) {
@@ -277,9 +279,11 @@ class BilibiliSource extends ContentSource {
     return json['data'] as Map<String, dynamic>;
   }
 
-  Map? _durl(Map<String, dynamic>? data) {
+  Map<String, dynamic>? _durl(Map<String, dynamic>? data) {
     final list = data?['durl'];
-    if (list is List && list.isNotEmpty) return list.first as Map;
+    if (list is List && list.isNotEmpty) {
+      return list.first as Map<String, dynamic>;
+    }
     return null;
   }
 

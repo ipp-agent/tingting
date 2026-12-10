@@ -182,12 +182,16 @@ class BookCard extends StatelessWidget {
     final ThemeData theme = Theme.of(context);
     final ColorScheme scheme = theme.colorScheme;
     // 直播卡的角标已经标了「直播」，副标题就用来放电台的分类 / 码率。
+    final Object? storedCount = book.extra['chapterCount'];
+    final int chapterCount = book.chapters.isNotEmpty
+        ? book.chapters.length
+        : (storedCount is int ? storedCount : 0);
     final String meta = live
         ? (book.description.isEmpty ? '正在直播' : book.description)
         : <String>[
             if (book.author.isNotEmpty) book.author,
-            if (book.chapters.isNotEmpty) '${book.chapters.length} 集',
-            if (book.author.isEmpty && book.chapters.isEmpty) sourceLabel,
+            if (chapterCount > 0) '$chapterCount 集',
+            if (book.author.isEmpty && chapterCount == 0) sourceLabel,
           ].where((String value) => value.isNotEmpty).join(' · ');
 
     return InkWell(

@@ -51,6 +51,7 @@ class AppHttpClient {
       () => _client
           .get(uri, headers: headers(extraHeaders: extraHeaders))
           .timeout(timeout),
+      retryIf: (http.Response response) => response.statusCode >= 500,
     );
   }
 
@@ -61,16 +62,16 @@ class AppHttpClient {
     String? body,
     Duration timeout = const Duration(seconds: 20),
   }) async {
-    return _retry(
-      () => _client
-          .send(
-            http.Request(method, uri)
-              ..headers.addAll(headers(extraHeaders: extraHeaders))
-              ..body = body ?? '',
-          )
+    return _retry(() {
+      final http.Request request = http.Request(method, uri)
+        ..headers.addAll(headers(extraHeaders: extraHeaders));
+      // GET / HEAD 带空 body 会让部分服务端直接 400，只在有内容时写。
+      if (body != null && body.isNotEmpty) request.body = body;
+      return _client
+          .send(request)
           .then(http.Response.fromStream)
-          .timeout(timeout),
-    );
+          .timeout(timeout);
+    }, retryIf: (http.Response response) => response.statusCode >= 500);
   }
 
   Future<Map<String, dynamic>> getJson(
@@ -83,7 +84,10 @@ class AppHttpClient {
     }
     // JSON 规范要求 UTF-8；部分接口（如猫耳FM）不带 charset，http 包会按
     // latin1 解码导致中文乱码，这里统一按 UTF-8 解码。
-    final String body = utf8.decode(response.bodyBytes, allowMalformed: true);
+    final String body = await decodeBody(
+      response.bodyBytes,
+      contentType: response.headers['content-type'],
+    );
     final dynamic decoded = jsonDecode(body);
     if (decoded is! Map<String, dynamic>) {
       throw Exception('响应不是 JSON 对象: ${uri.host}');
@@ -100,14 +104,36 @@ class AppHttpClient {
     if (response.statusCode < 200 || response.statusCode >= 300) {
       throw Exception('HTTP ${response.statusCode}: ${uri.host}');
     }
-    final dynamic decoded = jsonDecode(
-      utf8.decode(response.bodyBytes, allowMalformed: true),
+    final String body = await decodeBody(
+      response.bodyBytes,
+      contentType: response.headers['content-type'],
     );
+    final dynamic decoded = jsonDecode(body);
     if (decoded is! List) {
       throw Exception('响应不是 JSON 数组: ${uri.host}');
     }
     return decoded;
   }
+
+  /// 流式 GET：给音频缓存用，复用同一个连接池与 UA / 超时策略。
+  Future<http.StreamedResponse> stream(
+    Uri uri, {
+    Map<String, String> extraHeaders = const <String, String>{},
+    Duration timeout = const Duration(seconds: 20),
+  }) {
+    return _retry(
+      () => _client
+          .send(
+            http.Request('GET', uri)
+              ..headers.addAll(headers(extraHeaders: extraHeaders)),
+          )
+          .timeout(timeout),
+      retryIf: (http.StreamedResponse response) => response.statusCode >= 500,
+    );
+  }
+
+  /// 释放底层连接池。
+  void close() => _client.close();
 
   Future<String> getText(
     Uri uri, {
@@ -162,13 +188,23 @@ class AppHttpClient {
     return candidates.toList();
   }
 
+  static final RegExp _charsetPattern = RegExp(
+    r'charset\s*=\s*"?([\w-]+)',
+    caseSensitive: false,
+  );
+  static final RegExp _xmlEncodingPattern = RegExp(
+    '''<\\?xml[^>]*encoding\\s*=\\s*["']([\\w-]+)''',
+    caseSensitive: false,
+  );
+  static final RegExp _metaCharsetPattern = RegExp(
+    '''<meta[^>]*charset\\s*=\\s*["']?([\\w-]+)''',
+    caseSensitive: false,
+  );
+
   /// 从 `Content-Type` 里取 charset（`text/html; charset=GBK`）。
   static String? charsetFromContentType(String? contentType) {
     if (contentType == null) return null;
-    final Match? match = RegExp(
-      r'charset\s*=\s*"?([\w-]+)',
-      caseSensitive: false,
-    ).firstMatch(contentType);
+    final Match? match = _charsetPattern.firstMatch(contentType);
     return match?.group(1);
   }
 
@@ -176,15 +212,9 @@ class AppHttpClient {
   static String? charsetFromMarkup(List<int> bytes) {
     final int limit = bytes.length < 2048 ? bytes.length : 2048;
     final String head = String.fromCharCodes(bytes.sublist(0, limit));
-    final Match? xml = RegExp(
-      '''<\\?xml[^>]*encoding\\s*=\\s*["']([\\w-]+)''',
-      caseSensitive: false,
-    ).firstMatch(head);
+    final Match? xml = _xmlEncodingPattern.firstMatch(head);
     if (xml != null) return xml.group(1);
-    final Match? meta = RegExp(
-      '''<meta[^>]*charset\\s*=\\s*["']?([\\w-]+)''',
-      caseSensitive: false,
-    ).firstMatch(head);
+    final Match? meta = _metaCharsetPattern.firstMatch(head);
     return meta?.group(1);
   }
 
@@ -223,11 +253,20 @@ class AppHttpClient {
   }
 
   /// 网络抖动重试：只对超时 / 连接类异常生效，HTTP 状态码错误不重试。
-  Future<http.Response> _retry(Future<http.Response> Function() run) async {
+  Future<T> _retry<T>(
+    Future<T> Function() run, {
+    bool Function(T value)? retryIf,
+  }) async {
     Object? lastError;
     for (int attempt = 1; attempt <= _maxAttempts; attempt++) {
       try {
-        return await run();
+        final T value = await run();
+        // 5xx 视为可重试：服务端抖动时不必让用户手动重来。
+        if (retryIf != null && retryIf(value)) {
+          lastError = StateError('服务端返回错误，准备重试');
+        } else {
+          return value;
+        }
       } on TimeoutException catch (error) {
         lastError = error;
       } on http.ClientException catch (error) {

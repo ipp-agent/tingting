@@ -62,13 +62,13 @@ class QtfmSource extends ContentSource {
     final data = channels is Map ? channels['data'] : null;
     if (data is! List) return <Book>[];
     return data
-        .whereType<Map>()
-        .map((Map item) => _bookFromItem(item))
+        .whereType<Map<String, dynamic>>()
+        .map((Map<String, dynamic> item) => _bookFromItem(item))
         .where((Book book) => book.rawId.isNotEmpty && book.title.isNotEmpty)
         .toList();
   }
 
-  Book _bookFromItem(Map item) {
+  Book _bookFromItem(Map<String, dynamic> item) {
     final rawId = '${item['id'] ?? ''}';
     final count = item['program_count'] ?? item['programCount'] ?? '';
     final desc = TextUtils.stripHtml('${item['description'] ?? ''}');
@@ -112,7 +112,7 @@ class QtfmSource extends ContentSource {
 
     final chapters = <Chapter>[];
     if (items is List) {
-      for (final raw in items.whereType<Map>()) {
+      for (final raw in items.whereType<Map<String, dynamic>>()) {
         final programId = '${raw['programId'] ?? ''}';
         if (programId.isEmpty) continue;
         final free = raw['isFree'] == true;

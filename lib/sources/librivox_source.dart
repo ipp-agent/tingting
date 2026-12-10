@@ -60,13 +60,13 @@ class LibriVoxSource extends ContentSource {
     final books = json['books'];
     if (books is! List) return <Book>[];
     return books
-        .whereType<Map>()
-        .map((Map item) => _bookFromItem(item))
+        .whereType<Map<String, dynamic>>()
+        .map((Map<String, dynamic> item) => _bookFromItem(item))
         .where((Book book) => book.rawId.isNotEmpty && book.title.isNotEmpty)
         .toList();
   }
 
-  Book _bookFromItem(Map item) {
+  Book _bookFromItem(Map<String, dynamic> item) {
     final rawId = '${item['id'] ?? ''}';
     final author = _authors(item['authors']);
     final language = '${item['language'] ?? ''}';
@@ -99,9 +99,10 @@ class LibriVoxSource extends ContentSource {
   static String _authors(dynamic raw) {
     if (raw is! List) return '';
     return raw
-        .whereType<Map>()
+        .whereType<Map<String, dynamic>>()
         .map(
-          (Map a) => '${a['first_name'] ?? ''} ${a['last_name'] ?? ''}'.trim(),
+          (Map<String, dynamic> a) =>
+              '${a['first_name'] ?? ''} ${a['last_name'] ?? ''}'.trim(),
         )
         .where((String name) => name.isNotEmpty)
         .join(', ');
@@ -133,7 +134,7 @@ class LibriVoxSource extends ContentSource {
     final chapters = <Chapter>[];
     final sections = raw['sections'];
     if (sections is List) {
-      for (final section in sections.whereType<Map>()) {
+      for (final section in sections.whereType<Map<String, dynamic>>()) {
         final listenUrl = '${section['listen_url'] ?? ''}';
         if (listenUrl.isEmpty) continue;
         final playtime = '${section['playtime'] ?? ''}';

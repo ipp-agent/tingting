@@ -2,11 +2,12 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:crypto/crypto.dart';
 import 'package:flutter/foundation.dart';
-import 'package:http/http.dart' as http;
 import 'package:path_provider/path_provider.dart';
 
 import '../models.dart';
+import 'http_client.dart';
 
 /// 一集已缓存的音频。
 class CachedChapter {
@@ -84,35 +85,67 @@ class CachedBook {
 
 /// 音频缓存：把整集下载到应用私有目录，播放时优先用本地文件。
 ///
-/// 只缓存普通的音频文件（mp3 / m4a / aac / flac 等）；HLS 切片与直播流跳过，
-/// 切片做离线缓存需要额外的合并逻辑，收益也不大。
+/// 只缓存普通音频（mp3 / m4a / aac / flac 等）；HLS 切片与直播流跳过。
+///
+/// 并发与存储上的约束：
+/// * 同一集并发调用 [save] 只真正下载一次（in-flight 去重）；
+/// * 索引写入串行化，并且是「写临时文件 + rename」的原子替换；
+/// * 文件名带内容哈希，中文 / 特殊字符 ID 清洗后也不会撞名；
+/// * 超过 [maxBytes] 时按最旧的书整本回收，避免写满磁盘。
 class AudioCache extends ChangeNotifier {
-  AudioCache._(this._root, this._indexFile);
+  AudioCache._(this._root, this._indexFile, this._http, this.maxBytes);
+
+  static const int defaultMaxBytes = 2 * 1024 * 1024 * 1024;
 
   final Directory _root;
   final File _indexFile;
+  final AppHttpClient _http;
+  final int maxBytes;
 
   final Map<String, CachedChapter> _entries = <String, CachedChapter>{};
   final Map<String, String> _bookTitles = <String, String>{};
   final Map<String, String> _bookCovers = <String, String>{};
 
+  /// 索引里存在、且启动 / 写入时确认过文件还在的条目，播放热路径不再 stat。
+  final Set<String> _present = <String>{};
+
+  /// 同一集的并发下载只保留一个 Future。
+  final Map<String, Future<bool>> _inflight = <String, Future<bool>>{};
+
+  /// 索引写入串行队列，避免并发落盘互相覆盖。
+  Future<void> _writeChain = Future<void>.value();
+
   bool _loaded = false;
 
   /// 测试与界面预览用：临时目录 + 不读磁盘索引。
-  static AudioCache inMemory() {
+  static AudioCache inMemory({int maxBytes = defaultMaxBytes}) {
     final Directory dir = Directory.systemTemp.createTempSync('tingshu_cache_');
-    final AudioCache cache = AudioCache._(dir, File('${dir.path}/index.json'));
+    final AudioCache cache = AudioCache._(
+      dir,
+      File('${dir.path}/index.json'),
+      AppHttpClient(),
+      maxBytes,
+    );
     cache._loaded = true;
     return cache;
   }
 
-  static Future<AudioCache> create({Directory? root}) async {
+  static Future<AudioCache> create({
+    Directory? root,
+    AppHttpClient? httpClient,
+    int maxBytes = defaultMaxBytes,
+  }) async {
     final Directory base = root ?? await getApplicationSupportDirectory();
     final Directory dir = Directory('${base.path}/audio_cache');
     if (!dir.existsSync()) {
       await dir.create(recursive: true);
     }
-    final AudioCache cache = AudioCache._(dir, File('${dir.path}/index.json'));
+    final AudioCache cache = AudioCache._(
+      dir,
+      File('${dir.path}/index.json'),
+      httpClient ?? AppHttpClient(),
+      maxBytes,
+    );
     await cache.load();
     return cache;
   }
@@ -127,13 +160,12 @@ class AudioCache extends ChangeNotifier {
   bool has(String bookId, String chapterId) =>
       _entries.containsKey(_key(bookId, chapterId));
 
+  /// 播放热路径：只查内存索引，不做文件系统调用。
   String? pathOf(String bookId, String chapterId) {
-    final CachedChapter? entry = _entries[_key(bookId, chapterId)];
-    if (entry == null) return null;
-    final File file = File(
-      '${_root.path}/${_safe(entry.bookId)}/${entry.fileName}',
-    );
-    return file.existsSync() ? file.path : null;
+    final String key = _key(bookId, chapterId);
+    final CachedChapter? entry = _entries[key];
+    if (entry == null || !_present.contains(key)) return null;
+    return '${_root.path}/${_dirOf(entry.bookId)}/${entry.fileName}';
   }
 
   List<CachedBook> get books {
@@ -160,6 +192,7 @@ class AudioCache extends ChangeNotifier {
 
   Future<void> load() async {
     _entries.clear();
+    _present.clear();
     if (!_indexFile.existsSync()) {
       _loaded = true;
       return;
@@ -187,48 +220,70 @@ class AudioCache extends ChangeNotifier {
         final CachedChapter entry = CachedChapter.fromJson(
           raw as Map<String, dynamic>,
         );
-        // 文件被系统清掉时顺手剔除索引。
+        // 只有启动这一遍会 stat，文件被系统清掉时顺手剔除索引。
         final File file = File(
-          '${_root.path}/${_safe(entry.bookId)}/${entry.fileName}',
+          '${_root.path}/${_dirOf(entry.bookId)}/${entry.fileName}',
         );
         if (!file.existsSync()) continue;
-        _entries[_key(entry.bookId, entry.chapterId)] = entry;
+        final String key = _key(entry.bookId, entry.chapterId);
+        _entries[key] = entry;
+        _present.add(key);
       }
     } catch (error) {
       debugPrint('读取缓存索引失败：$error');
       _entries.clear();
+      _present.clear();
     }
     _loaded = true;
   }
 
-  /// 下载一集。已缓存则直接返回 true；直播 / HLS 返回 false。
+  /// 下载一集。已缓存或正在缓存则直接返回对应结果；直播 / HLS 返回 false。
   Future<bool> save(
     Book book,
     Chapter chapter,
     Playable playable, {
     void Function(double progress)? onProgress,
-  }) async {
+  }) {
+    final String key = _key(book.id, chapter.id);
+    if (has(book.id, chapter.id)) return Future<bool>.value(true);
+    final Future<bool>? running = _inflight[key];
+    if (running != null) return running;
+    final Future<bool> task =
+        _download(book, chapter, playable, key, onProgress).whenComplete(() {
+          // 注意用块体：箭头函数会把 remove 的返回值当作 Future 等待，造成自锁。
+          _inflight.remove(key);
+        });
+    _inflight[key] = task;
+    return task;
+  }
+
+  Future<bool> _download(
+    Book book,
+    Chapter chapter,
+    Playable playable,
+    String key,
+    void Function(double progress)? onProgress,
+  ) async {
     if (playable.live) return false;
     final String url = playable.url;
     if (!url.startsWith('http')) return false;
-    final String lower = url.toLowerCase();
-    if (lower.contains('.m3u8')) return false;
-    if (has(book.id, chapter.id)) return true;
+    if (url.toLowerCase().contains('.m3u8')) return false;
 
-    final String dirPath = '${_root.path}/${_safe(book.id)}';
+    final String dirPath = '${_root.path}/${_dirOf(book.id)}';
     final Directory bookDir = Directory(dirPath);
     if (!bookDir.existsSync()) await bookDir.create(recursive: true);
 
-    final String ext = _extensionOf(url);
-    final String fileName = '${_safe(chapter.id)}.$ext';
+    final String fileName =
+        '${_safeBase(chapter.id)}-${_hash(book.id, chapter.id)}'
+        '.${_extensionOf(url)}';
     final File target = File('$dirPath/$fileName');
     final File temp = File('$dirPath/$fileName.part');
 
-    final http.Client client = http.Client();
     IOSink? sink;
     try {
-      final http.StreamedResponse response = await client.send(
-        http.Request('GET', Uri.parse(url))..headers.addAll(playable.headers),
+      final response = await _http.stream(
+        Uri.parse(url),
+        extraHeaders: playable.headers,
       );
       if (response.statusCode < 200 || response.statusCode >= 300) {
         throw Exception('HTTP ${response.statusCode}');
@@ -236,7 +291,10 @@ class AudioCache extends ChangeNotifier {
       final int total = response.contentLength ?? 0;
       int received = 0;
       sink = temp.openWrite();
-      await for (final List<int> chunk in response.stream) {
+      // 块与块之间的空闲超时：流卡住时不会一直挂着。
+      await for (final List<int> chunk in response.stream.timeout(
+        const Duration(seconds: 30),
+      )) {
         sink.add(chunk);
         received += chunk.length;
         if (total > 0) onProgress?.call(received / total);
@@ -246,18 +304,19 @@ class AudioCache extends ChangeNotifier {
       sink = null;
       if (target.existsSync()) await target.delete();
       await temp.rename(target.path);
-      final int bytes = await target.length();
 
-      _entries[_key(book.id, chapter.id)] = CachedChapter(
+      _entries[key] = CachedChapter(
         bookId: book.id,
         chapterId: chapter.id,
         title: chapter.title,
         fileName: fileName,
-        bytes: bytes,
+        bytes: await target.length(),
         savedAt: DateTime.now(),
       );
+      _present.add(key);
       _bookTitles[book.id] = book.title;
       _bookCovers[book.id] = book.coverUrl;
+      await _pruneToQuota();
       await _persist();
       notifyListeners();
       return true;
@@ -272,16 +331,16 @@ class AudioCache extends ChangeNotifier {
         } catch (_) {}
       }
       return false;
-    } finally {
-      client.close();
     }
   }
 
   Future<void> removeChapter(String bookId, String chapterId) async {
-    final CachedChapter? entry = _entries.remove(_key(bookId, chapterId));
+    final String key = _key(bookId, chapterId);
+    final CachedChapter? entry = _entries.remove(key);
+    _present.remove(key);
     if (entry != null) {
       final File file = File(
-        '${_root.path}/${_safe(entry.bookId)}/${entry.fileName}',
+        '${_root.path}/${_dirOf(entry.bookId)}/${entry.fileName}',
       );
       if (file.existsSync()) await file.delete();
     }
@@ -290,12 +349,17 @@ class AudioCache extends ChangeNotifier {
   }
 
   Future<void> removeBook(String bookId) async {
-    _entries.removeWhere(
-      (String _, CachedChapter item) => item.bookId == bookId,
-    );
+    final List<String> removed = <String>[
+      for (final MapEntry<String, CachedChapter> item in _entries.entries)
+        if (item.value.bookId == bookId) item.key,
+    ];
+    for (final String key in removed) {
+      _entries.remove(key);
+      _present.remove(key);
+    }
     _bookTitles.remove(bookId);
     _bookCovers.remove(bookId);
-    final Directory dir = Directory('${_root.path}/${_safe(bookId)}');
+    final Directory dir = Directory('${_root.path}/${_dirOf(bookId)}');
     if (dir.existsSync()) {
       try {
         await dir.delete(recursive: true);
@@ -309,6 +373,7 @@ class AudioCache extends ChangeNotifier {
 
   Future<void> clear() async {
     _entries.clear();
+    _present.clear();
     _bookTitles.clear();
     _bookCovers.clear();
     if (_root.existsSync()) {
@@ -324,8 +389,36 @@ class AudioCache extends ChangeNotifier {
     notifyListeners();
   }
 
-  Future<void> _persist() async {
-    if (!_loaded) return;
+  /// 超出配额时按「最久没更新」整本回收，直到降到 80% 以下。
+  Future<void> _pruneToQuota() async {
+    if (maxBytes <= 0 || totalBytes <= maxBytes) return;
+    final int target = (maxBytes * 0.8).round();
+    // books 是「新的在前」，回收要从最旧的开始，别把刚存进去的删了。
+    for (final CachedBook book in books.reversed) {
+      if (totalBytes <= target) break;
+      for (final CachedChapter chapter in book.chapters) {
+        final String key = _key(book.bookId, chapter.chapterId);
+        _entries.remove(key);
+        _present.remove(key);
+        final File file = File(
+          '${_root.path}/${_dirOf(chapter.bookId)}/${chapter.fileName}',
+        );
+        try {
+          if (file.existsSync()) await file.delete();
+        } catch (_) {}
+      }
+      _bookTitles.remove(book.bookId);
+      _bookCovers.remove(book.bookId);
+      final Directory dir = Directory('${_root.path}/${_dirOf(book.bookId)}');
+      try {
+        if (dir.existsSync()) await dir.delete(recursive: true);
+      } catch (_) {}
+    }
+  }
+
+  /// 串行 + 原子写索引：先写 `.tmp` 再 rename，避免写到一半被读到。
+  Future<void> _persist() {
+    if (!_loaded) return Future<void>.value();
     final Map<String, dynamic> data = <String, dynamic>{
       'chapters': _entries.values
           .map((CachedChapter item) => item.toJson())
@@ -333,18 +426,43 @@ class AudioCache extends ChangeNotifier {
       'titles': _bookTitles,
       'covers': _bookCovers,
     };
-    try {
-      await _indexFile.writeAsString(jsonEncode(data));
-    } catch (error) {
-      debugPrint('写入缓存索引失败：$error');
-    }
+    _writeChain = _writeChain.then((_) async {
+      final File temp = File('${_indexFile.path}.tmp');
+      try {
+        await temp.writeAsString(jsonEncode(data), flush: true);
+        if (_indexFile.existsSync()) await _indexFile.delete();
+        await temp.rename(_indexFile.path);
+      } catch (error) {
+        debugPrint('写入缓存索引失败：$error');
+      }
+    });
+    return _writeChain;
+  }
+
+  @override
+  void dispose() {
+    _http.close();
+    super.dispose();
   }
 
   static String _key(String bookId, String chapterId) => '$bookId::$chapterId';
 
-  static String _safe(String value) {
-    final String cleaned = value.replaceAll(RegExp(r'[^A-Za-z0-9_.-]'), '_');
-    return cleaned.length > 80 ? cleaned.substring(0, 80) : cleaned;
+  /// 目录名：可读前缀 + 哈希后缀，纯中文 / 特殊字符也不会撞在一起。
+  static String _dirOf(String bookId) =>
+      '${_safeBase(bookId)}-${_hash(bookId, '')}';
+
+  static String _safeBase(String value) {
+    final String cleaned = value
+        .replaceAll(RegExp(r'[^A-Za-z0-9_.-]'), '_')
+        .replaceAll(RegExp(r'_+'), '_');
+    final String trimmed = cleaned.replaceAll(RegExp(r'^_+|_+$'), '');
+    if (trimmed.isEmpty) return 'item';
+    return trimmed.length > 40 ? trimmed.substring(0, 40) : trimmed;
+  }
+
+  static String _hash(String a, String b) {
+    final String digest = sha1.convert(utf8.encode('$a::$b')).toString();
+    return digest.substring(0, 10);
   }
 
   static String _extensionOf(String url) {

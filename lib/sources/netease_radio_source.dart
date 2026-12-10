@@ -59,13 +59,13 @@ class NeteaseRadioSource extends ContentSource {
     final radios = result is Map ? result['djRadios'] : null;
     if (radios is! List) return <Book>[];
     return radios
-        .whereType<Map>()
-        .map((Map item) => _bookFromItem(item))
+        .whereType<Map<String, dynamic>>()
+        .map((Map<String, dynamic> item) => _bookFromItem(item))
         .where((Book book) => book.rawId.isNotEmpty && book.title.isNotEmpty)
         .toList();
   }
 
-  Book _bookFromItem(Map item) {
+  Book _bookFromItem(Map<String, dynamic> item) {
     final rawId = '${item['id'] ?? ''}';
     final dj = item['dj'];
     final author = dj is Map ? '${dj['nickname'] ?? ''}' : '';

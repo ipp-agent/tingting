@@ -59,13 +59,13 @@ class MissevanSource extends ContentSource {
     final datas = info is Map ? info['Datas'] : null;
     if (datas is! List) return <Book>[];
     return datas
-        .whereType<Map>()
-        .map((Map item) => _bookFromItem(item))
+        .whereType<Map<String, dynamic>>()
+        .map((Map<String, dynamic> item) => _bookFromItem(item))
         .where((Book book) => book.rawId.isNotEmpty && book.title.isNotEmpty)
         .toList();
   }
 
-  Book _bookFromItem(Map item) {
+  Book _bookFromItem(Map<String, dynamic> item) {
     final rawId = '${item['id'] ?? ''}';
     final typeName = '${item['type_name'] ?? ''}';
     final catalogName = '${item['catalog_name'] ?? ''}';
@@ -124,7 +124,7 @@ class MissevanSource extends ContentSource {
       for (final key in const <String>['episode', 'music', 'ft']) {
         final list = episodes[key];
         if (list is! List) continue;
-        for (final raw in list.whereType<Map>()) {
+        for (final raw in list.whereType<Map<String, dynamic>>()) {
           final soundId = '${raw['sound_id'] ?? ''}';
           if (soundId.isEmpty) continue;
           final durationMs = int.tryParse('${raw['duration'] ?? ''}') ?? 0;

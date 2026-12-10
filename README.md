@@ -166,10 +166,11 @@ flutter build apk --release
 
 CI 配置见 [.github/workflows/build.yml](.github/workflows/build.yml)，在 push / PR / 手动触发时依次执行：
 
-1. `flutter analyze`
-2. `flutter test`
-3. `flutter build apk --release --split-per-abi`（按 ABI 拆分，另加 `--split-debug-info` 剥离调试符号）
-4. 上传 `Tingshu-<version>-arm64-v8a.apk` / `-armeabi-v7a` / `-x86_64` 三个产物，保留 90 天
+1. `dart format --output=none --set-exit-if-changed lib test`
+2. `flutter analyze`（开启 strict-casts / strict-inference / strict-raw-types）
+3. `flutter test --coverage`
+4. `flutter build apk --release --split-per-abi`（按 ABI 拆分，另加 `--split-debug-info` 剥离调试符号）
+5. 上传 `Tingshu-<version>-arm64-v8a.apk` / `-armeabi-v7a` / `-x86_64` 三个产物，保留 90 天
 
 打 `v*` 标签时额外发布 GitHub Release，并用 `apksigner` 校验产物不是 debug 签名。版本号取自 `pubspec.yaml`，打标签时以标签为准。
 
@@ -273,7 +274,7 @@ class MySource extends ContentSource {
 
 ```bash
 flutter analyze   # 应为 No issues found
-flutter test      # 74 个用例
+flutter test      # 84 个用例
 ```
 
 | 文件 | 用例数 | 覆盖内容 |
@@ -282,6 +283,7 @@ flutter test      # 74 个用例
 | `test/core_logic_test.dart` | 11 | 链接抽取、自然排序、HTML 实体、GBK/GB2312 探测、历史记录落盘与旧格式兼容 |
 | `test/maccms_source_test.dart` | 12 | MacCMS 列表 / 目录 / 音频直链 / 链接导入，三个站点通用 |
 | `test/tingshuwang_source_test.dart` | 9 | 听书网列表 / 章节排序 / 音频直链 / 链接导入 |
+| `test/services_test.dart` | 10 | 切集竞态、并发导入、倍速夹取、HTTP 重试与空 body、收藏快照、坏记录容错、并发缓存、配额回收 |
 | `test/audio_cache_test.dart` | 6 | 下载、断点文件、直播/HLS 跳过、删除与清空、索引持久化、体积格式化 |
 | `test/radio_source_test.dart` | 7 | 电台条目解析、直播章节、缺字段跳过、live 标记序列化 |
 | `test/home_navigation_test.dart` | 5 | 底栏三格、书源切换模块、抽屉入口、导入型书源的模块、待播放列表 |

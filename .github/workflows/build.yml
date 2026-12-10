@@ -87,11 +87,23 @@ jobs:
       - name: flutter pub get
         run: flutter pub get
 
+      - name: Check formatting
+        run: dart format --output=none --set-exit-if-changed lib test
+
       - name: Analyze
         run: flutter analyze
 
+      # 覆盖率文件作为 artifact 留档；不接第三方服务，避免 CI 依赖外部账号。
       - name: Run tests
-        run: flutter test
+        run: flutter test --coverage
+
+      - name: Upload coverage
+        uses: actions/upload-artifact@v4
+        with:
+          name: coverage
+          path: coverage/lcov.info
+          if-no-files-found: warn
+          retention-days: 30
 
       # 签名密钥统一使用 organization secrets：KEYSTORE_BASE64 / KEYSTORE_PASSWORD / KEY_ALIAS / KEY_PASSWORD
       - name: Prepare signing keystore

@@ -122,10 +122,17 @@ class LibraryStore extends ChangeNotifier {
       try {
         final decoded = jsonDecode(raw) as Map<String, dynamic>;
         decoded.forEach((String key, dynamic value) {
-          final entry = LibraryEntry.fromJson(value as Map<String, dynamic>);
-          _history[key] = entry;
+          // 单条坏掉只丢这一条，不要把全部历史清空。
+          try {
+            _history[key] = LibraryEntry.fromJson(
+              value as Map<String, dynamic>,
+            );
+          } catch (error) {
+            debugPrint('跳过损坏的历史记录 $key：$error');
+          }
         });
-      } catch (_) {
+      } catch (error) {
+        debugPrint('读取历史记录失败：$error');
         _history = <String, LibraryEntry>{};
       }
     }
@@ -138,7 +145,8 @@ class LibraryStore extends ChangeNotifier {
     if (isFavorite(book.id)) {
       _favorites = _favorites.where((Book b) => b.id != book.id).toList();
     } else {
-      _favorites = <Book>[..._favorites, book];
+      // 收藏只需要展示信息；目录可能上千集，整本序列化会拖慢主线程。
+      _favorites = <Book>[..._favorites, _snapshot(book)];
     }
     _prefs.setString(_kFavorites, Book.encodeList(_favorites));
     notifyListeners();
@@ -192,7 +200,7 @@ class LibraryStore extends ChangeNotifier {
 
   /// 立即把内存中的历史写入 SharedPreferences。
   void flush() {
-    if (_dirty || _history.isNotEmpty) _persist();
+    if (_dirty) _persist();
   }
 
   void removeHistory(String bookId) {
@@ -209,7 +217,15 @@ class LibraryStore extends ChangeNotifier {
     notifyListeners();
   }
 
-  Book _snapshot(Book book) => book.copyWith(chapters: const <Chapter>[]);
+  /// 收藏 / 历史里只留展示需要的字段，但把集数记在 extra 里，
+  /// 列表仍能显示「共 N 集」，不用把整份目录落盘。
+  Book _snapshot(Book book) => book.copyWith(
+    chapters: const <Chapter>[],
+    extra: <String, dynamic>{
+      ...book.extra,
+      if (book.chapters.isNotEmpty) 'chapterCount': book.chapters.length,
+    },
+  );
 
   void _prune() {
     if (_history.length <= maxHistory) return;

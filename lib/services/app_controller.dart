@@ -92,6 +92,9 @@ class AppController extends ChangeNotifier {
   double _appliedSpeed;
   bool _wasPlaying = false;
 
+  /// 播放请求序号：快速连点 / 自动连播与手动点击重叠时，只认最后一次。
+  int _playRequestId = 0;
+
   List<ContentSource> get sources => registry.sources;
 
   List<ContentSource> get enabledSources => registry.sources
@@ -259,24 +262,48 @@ class AppController extends ChangeNotifier {
   }
 
   Future<Book?> importLink(String input) async {
-    for (final ContentSource source in enabledSources.where(
-      (ContentSource source) => source.supportsImport,
-    )) {
+    final List<ContentSource> candidates = enabledSources
+        .where((ContentSource source) => source.supportsImport)
+        .toList();
+    if (candidates.isEmpty) return null;
+    if (candidates.length == 1) {
       try {
-        final Book? book = await source.importLink(input);
-        if (book != null) return book;
+        return await candidates.first.importLink(input);
       } catch (_) {
-        // 换下一个能解析该链接的数据源。
+        return null;
       }
     }
-    return null;
+    // 各源并行探测，谁先认出链接就用谁，不用排队等慢源。
+    final Completer<Book?> completer = Completer<Book?>();
+    int pending = candidates.length;
+    for (final ContentSource source in candidates) {
+      unawaited(() async {
+        Book? found;
+        try {
+          found = await source.importLink(input);
+        } catch (_) {
+          found = null;
+        }
+        if (found != null && !completer.isCompleted) {
+          completer.complete(found);
+        }
+        pending -= 1;
+        if (pending == 0 && !completer.isCompleted) {
+          completer.complete(null);
+        }
+      }());
+    }
+    return completer.future;
   }
 
+  /// 播放一集。返回非空字符串表示这一集只能到外部页面播放。
   Future<String?> play(Book book, Chapter chapter) async {
     final ContentSource? source = registry.get(book.sourceId);
     if (source == null) {
       throw Exception('数据源 ${book.sourceId} 不可用，请到设置里检查');
     }
+    // 快速连点或自动连播与手动点击重叠时，只让最后一次请求生效。
+    final int requestId = ++_playRequestId;
     final String? cachedPath = cache.pathOf(book.id, chapter.id);
     final Playable playable = cachedPath != null
         ? Playable(
@@ -285,6 +312,7 @@ class AppController extends ChangeNotifier {
             mimeType: 'audio/mpeg',
           )
         : await source.resolve(book, chapter);
+    if (requestId != _playRequestId) return null;
     final LibraryEntry? existing = library.entryFor(book.id);
     final Duration startAt =
         existing != null &&

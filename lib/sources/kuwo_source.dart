@@ -63,13 +63,13 @@ class KuwoSource extends ContentSource {
     final data = json['data'];
     if (data is! Map || data['data'] is! List) return <Book>[];
     return (data['data'] as List)
-        .whereType<Map>()
-        .map((Map item) => _bookFromItem(item))
+        .whereType<Map<String, dynamic>>()
+        .map((Map<String, dynamic> item) => _bookFromItem(item))
         .where((Book book) => book.rawId.isNotEmpty)
         .toList();
   }
 
-  Book _bookFromItem(Map item) {
+  Book _bookFromItem(Map<String, dynamic> item) {
     final rawId = '${item['albumId'] ?? ''}';
     final cover = TextUtils.fixUrl('${item['coverImg'] ?? ''}');
     final count = item['songTotal'] ?? '';

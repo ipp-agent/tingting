@@ -64,13 +64,13 @@ class XimalayaSource extends ContentSource {
     final docs = response['docs'];
     if (docs is! List) return <Book>[];
     return docs
-        .whereType<Map>()
-        .map((Map item) => _bookFromDoc(item))
+        .whereType<Map<String, dynamic>>()
+        .map((Map<String, dynamic> item) => _bookFromDoc(item))
         .where((Book book) => book.rawId.isNotEmpty)
         .toList();
   }
 
-  Book _bookFromDoc(Map item) {
+  Book _bookFromDoc(Map<String, dynamic> item) {
     final rawId = '${item['id'] ?? ''}';
     final cover = TextUtils.fixUrl('${item['cover_path'] ?? ''}');
     final tracks = item['tracks'] ?? 0;
@@ -116,7 +116,8 @@ class XimalayaSource extends ContentSource {
     final tracksInfo = data['tracksInfo'];
     final List<Chapter> chapters = <Chapter>[];
     if (tracksInfo is Map && tracksInfo['tracks'] is List) {
-      for (final raw in (tracksInfo['tracks'] as List).whereType<Map>()) {
+      for (final raw
+          in (tracksInfo['tracks'] as List).whereType<Map<String, dynamic>>()) {
         final trackId = '${raw['trackId'] ?? ''}';
         if (trackId.isEmpty) continue;
         final paid = raw['isPaid'] == true || raw['isPaid'] == 1;

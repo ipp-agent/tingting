@@ -90,6 +90,6 @@ flutter run -t lib/demo/main.dart
 flutter test test/design_preview_test.dart --update-goldens
 ```
 
-`lib/demo/` 是一个只读的示例数据源：几个虚构的「数据源」、一批书籍、若干收藏与收听记录，以及一个「正在播放」状态，用来把每个界面都摆到有内容的样子。`test/design_preview_test.dart` 用这份数据把 14 个界面渲染成 PNG，并以 golden 方式比对，改样式时不会悄悄改坏版式。
+`lib/demo/` 是一个只读的示例数据源：几个虚构的「数据源」、一批书籍、若干收藏与收听记录，以及一个「正在播放」状态，用来把每个界面都摆到有内容的样子。`test/design_preview_test.dart` 用这份数据把 15 个界面渲染成 PNG，并以 golden 方式比对，改样式时不会悄悄改坏版式。
 
 > 截图里的中文字体来自系统 Noto Sans CJK，仓库不放字体文件（体积太大）。找不到字体时（例如 CI），界面退回测试字体、逐像素比对自动跳过，只保留「渲染不报错」的冒烟检查。本地想看真实截图时用 `PREVIEW_FONT_DIR=/path/to/fonts flutter test test/design_preview_test.dart`。

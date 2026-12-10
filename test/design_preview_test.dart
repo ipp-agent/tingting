@@ -14,8 +14,10 @@ import 'package:tingshu_app/ui/history_page.dart';
 import 'package:tingshu_app/ui/home_page.dart';
 import 'package:tingshu_app/ui/player_page.dart';
 import 'package:tingshu_app/ui/search_page.dart';
+import 'package:tingshu_app/ui/custom_sources_page.dart';
 import 'package:tingshu_app/ui/settings_page.dart';
 import 'package:tingshu_app/ui/source_browse_page.dart';
+import 'package:tingshu_app/sources/dynamic/source_rule.dart';
 import 'package:tingshu_app/ui/theme.dart';
 
 /// 设计走查用的截图测试。
@@ -244,6 +246,13 @@ void main() {
     addTearDown(controller.dispose);
     await _pumpScreen(tester, controller, const PlayerPage());
     await _expectScreen(tester, '14-player-live.png');
+  });
+
+  testWidgets('自定义书源', (WidgetTester tester) async {
+    final AppController controller = await _controller();
+    await controller.saveCustomSource(SourceRule.tryParse(kSampleSource)!);
+    await _pumpScreen(tester, controller, const CustomSourcesPage());
+    await _expectScreen(tester, '15-custom-sources.png');
   });
 
   testWidgets('设置页', (WidgetTester tester) async {

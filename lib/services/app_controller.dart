@@ -5,9 +5,12 @@ import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../models.dart';
+import '../sources/dynamic/dynamic_source.dart';
+import '../sources/dynamic/source_rule.dart';
 import '../sources/registry.dart';
 import '../sources/source.dart';
 import 'audio_cache.dart';
+import 'custom_source_store.dart';
 import 'library_store.dart';
 import 'player_service.dart';
 import 'settings_store.dart';
@@ -35,6 +38,7 @@ class AppController extends ChangeNotifier {
     required this.player,
     required this.registry,
     required this.cache,
+    required this.customSources,
   }) : _appliedSpeed = settings.speed {
     settings.addListener(_onSettingsChanged);
     library.addListener(_onLibraryChanged);
@@ -57,12 +61,21 @@ class AppController extends ChangeNotifier {
     final AudioCache cache = await AudioCache.create(
       maxBytes: settings.cacheLimitMb * 1024 * 1024,
     );
+    final CustomSourceStore customSources = CustomSourceStore(prefs);
+    registry.replaceByPrefix(
+      'custom_',
+      customSources.rules
+          .map((SourceRule rule) => DynamicSource(rule))
+          .toList(),
+    );
+    registry.configure(settings.context);
     return AppController._(
       settings: settings,
       library: library,
       player: player,
       registry: registry,
       cache: cache,
+      customSources: customSources,
     );
   }
 
@@ -76,6 +89,7 @@ class AppController extends ChangeNotifier {
     required PlayerService player,
     required SourceRegistry registry,
     AudioCache? cache,
+    CustomSourceStore? customSources,
   }) {
     return AppController._(
       settings: settings,
@@ -83,6 +97,7 @@ class AppController extends ChangeNotifier {
       player: player,
       registry: registry,
       cache: cache ?? AudioCache.inMemory(),
+      customSources: customSources ?? CustomSourceStore(),
     );
   }
 
@@ -91,6 +106,7 @@ class AppController extends ChangeNotifier {
   final PlayerService player;
   final SourceRegistry registry;
   final AudioCache cache;
+  final CustomSourceStore customSources;
 
   double _appliedSpeed;
   bool _wasPlaying = false;
@@ -411,6 +427,29 @@ class AppController extends ChangeNotifier {
       onProgress?.call(done, missing.length);
     }
     return ok;
+  }
+
+  /// 保存 / 覆盖一份自定义书源，返回校验错误（null 表示成功）。
+  Future<String?> saveCustomSource(SourceRule rule) async {
+    final String? error = await customSources.save(rule);
+    if (error == null) _reloadCustomSources();
+    return error;
+  }
+
+  Future<void> deleteCustomSource(String id) async {
+    await customSources.delete(id);
+    _reloadCustomSources();
+  }
+
+  void _reloadCustomSources() {
+    registry.replaceByPrefix(
+      'custom_',
+      customSources.rules
+          .map((SourceRule rule) => DynamicSource(rule))
+          .toList(),
+    );
+    registry.configure(settings.context);
+    notifyListeners();
   }
 
   void toggleFavorite(Book book) => library.toggleFavorite(book);

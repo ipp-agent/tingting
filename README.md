@@ -124,7 +124,7 @@
 
 ## 界面
 
-界面按 Material Design 3 实现：以 `#2F6B5C` 为种子色生成亮 / 暗两套配色，页面里不出现硬编码色值。色板、字阶、圆角、组件清单与 14 张界面截图见 [docs/design.md](docs/design.md)。
+界面按 Material Design 3 实现：以 `#2F6B5C` 为种子色生成亮 / 暗两套配色，页面里不出现硬编码色值。色板、字阶、圆角、组件清单与 15 张界面截图见 [docs/design.md](docs/design.md)。
 
 不联网看界面（使用离线示例数据，不访问任何真实接口）：
 
@@ -196,6 +196,7 @@ lib/
 ├── models.dart             # Book / Chapter / Playable / SourceContext
 ├── sources/
 │   ├── source.dart         # ContentSource 契约（唯一的扩展点）
+│   ├── dynamic/            # 自定义书源：规则模型、求值引擎、动态源
 │   ├── registry.dart       # 数据源注册表
 │   ├── bilibili_source.dart / ximalaya_source.dart / qtfm_source.dart …
 │   └── maccms_source.dart  # MacCMS 模板站通用实现（3 个站点共用）
@@ -205,6 +206,7 @@ lib/
 │   ├── library_store.dart  # 收藏与历史，节流落盘
 │   ├── settings_store.dart # 偏好与数据源开关（SharedPreferences）
 │   ├── audio_cache.dart    # 音频缓存：下载、索引、清理
+│   ├── custom_source_store.dart  # 自定义书源持久化
 │   ├── notification_permission.dart  # 通知权限（MethodChannel）
 │   ├── http_client.dart    # 统一 UA、超时重试、GBK/GB2312 解码
 │   ├── wbi.dart            # 哔哩哔哩 WBI 签名
@@ -230,6 +232,12 @@ UI ──► AppController.play(book, chapter)
 ```
 
 设置、收藏与历史、播放器都是 `ChangeNotifier`，由 `AppController` 汇聚后通知界面，没有引入额外的状态管理依赖。
+
+## 自定义书源
+
+内置源之外，可以在「设置 → 书源管理 → 自定义书源」里用一份 JSON 规则接入任意公开接口 / 网页，支持新增、编辑、删除、复制、从剪贴板导入，保存后立即出现在书源列表。
+
+规则的字段、取值语法（模板 / JSON 路径 / 正则）与可运行示例见 [docs/custom-sources.md](docs/custom-sources.md)。
 
 ## 新增数据源
 
@@ -275,7 +283,7 @@ class MySource extends ContentSource {
 
 ```bash
 flutter analyze   # 应为 No issues found
-flutter test      # 84 个用例
+flutter test      # 97 个用例
 ```
 
 | 文件 | 用例数 | 覆盖内容 |
@@ -284,6 +292,7 @@ flutter test      # 84 个用例
 | `test/core_logic_test.dart` | 11 | 链接抽取、自然排序、HTML 实体、GBK/GB2312 探测、历史记录落盘与旧格式兼容 |
 | `test/maccms_source_test.dart` | 12 | MacCMS 列表 / 目录 / 音频直链 / 链接导入，三个站点通用 |
 | `test/tingshuwang_source_test.dart` | 9 | 听书网列表 / 章节排序 / 音频直链 / 链接导入 |
+| `test/dynamic_source_test.dart` | 12 | 规则模板 / JSON 路径 / 正则、动态源搜索与播放、存储增删改 |
 | `test/services_test.dart` | 12 | 切集竞态、并发导入、倍速夹取、HTTP 重试与空 body、收藏快照、坏记录容错、并发缓存、自动缓存窗口、上限清理 |
 | `test/audio_cache_test.dart` | 6 | 下载、断点文件、直播/HLS 跳过、删除与清空、索引持久化、体积格式化 |
 | `test/radio_source_test.dart` | 7 | 电台条目解析、直播章节、缺字段跳过、live 标记序列化 |

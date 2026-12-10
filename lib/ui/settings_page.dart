@@ -9,6 +9,7 @@ import '../sources/source.dart';
 import 'app_scope.dart';
 import 'book_detail_page.dart';
 import 'cache_page.dart';
+import 'custom_sources_page.dart';
 import 'import_dialog.dart';
 import 'launch_utils.dart';
 import 'theme.dart';
@@ -184,6 +185,26 @@ class _SettingsPageState extends State<SettingsPage> {
               title: '书源管理',
               subtitle: '关闭后不再出现在书源列表、搜索与导入里',
               children: <Widget>[
+                ListTile(
+                  title: Text('自定义书源', style: theme.textTheme.titleSmall),
+                  subtitle: Text(
+                    app.customSources.rules.isEmpty
+                        ? '用 JSON 规则接入任意站点，支持增删改'
+                        : '已添加 ${app.customSources.rules.length} 个',
+                    style: theme.textTheme.bodySmall!.copyWith(
+                      color: scheme.onSurfaceVariant,
+                    ),
+                  ),
+                  trailing: const Icon(Icons.chevron_right_rounded),
+                  onTap: () => Navigator.push(
+                    context,
+                    MaterialPageRoute<void>(
+                      builder: (BuildContext context) =>
+                          const CustomSourcesPage(),
+                    ),
+                  ),
+                ),
+                const Divider(height: 1),
                 for (int i = 0; i < app.sources.length; i++) ...<Widget>[
                   if (i > 0)
                     const Divider(height: 1, indent: 16, endIndent: 16),

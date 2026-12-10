@@ -45,6 +45,14 @@ class SourceRegistry {
 
   List<ContentSource> get sources => List<ContentSource>.unmodifiable(_sources);
 
+  /// 用一组新实例替换某个前缀的源（自定义书源 / 动态规则源用）。
+  void replaceByPrefix(String prefix, List<ContentSource> items) {
+    _sources.removeWhere(
+      (ContentSource source) => source.id.startsWith(prefix),
+    );
+    _sources.addAll(items);
+  }
+
   void configure(SourceContext context) {
     for (final source in _sources) {
       source.configure(context);

@@ -12,6 +12,7 @@ import '../sources/source.dart';
 import 'audio_cache.dart';
 import 'custom_source_store.dart';
 import 'library_store.dart';
+import 'login_store.dart';
 import 'player_service.dart';
 import 'settings_store.dart';
 
@@ -39,8 +40,10 @@ class AppController extends ChangeNotifier {
     required this.registry,
     required this.cache,
     required this.customSources,
+    required this.logins,
   }) : _appliedSpeed = settings.speed {
     settings.addListener(_onSettingsChanged);
+    logins.addListener(_onLoginsChanged);
     library.addListener(_onLibraryChanged);
     player.addListener(_onPlayerChanged);
     player.onCompleted = _handleCompleted;
@@ -56,8 +59,9 @@ class AppController extends ChangeNotifier {
     final settings = SettingsStore(prefs);
     final library = LibraryStore(prefs);
     final player = PlayerService(initialSpeed: settings.speed);
+    final logins = LoginStore(prefs);
     final registry = SourceRegistry();
-    registry.configure(settings.context);
+    registry.configure(settings.context.withLogins(logins.snapshot()));
     final AudioCache cache = await AudioCache.create(
       maxBytes: settings.cacheLimitMb * 1024 * 1024,
     );
@@ -68,7 +72,7 @@ class AppController extends ChangeNotifier {
           .map((SourceRule rule) => DynamicSource(rule))
           .toList(),
     );
-    registry.configure(settings.context);
+    registry.configure(settings.context.withLogins(logins.snapshot()));
     return AppController._(
       settings: settings,
       library: library,
@@ -76,6 +80,7 @@ class AppController extends ChangeNotifier {
       registry: registry,
       cache: cache,
       customSources: customSources,
+      logins: logins,
     );
   }
 
@@ -90,6 +95,7 @@ class AppController extends ChangeNotifier {
     required SourceRegistry registry,
     AudioCache? cache,
     CustomSourceStore? customSources,
+    LoginStore? logins,
   }) {
     return AppController._(
       settings: settings,
@@ -98,6 +104,7 @@ class AppController extends ChangeNotifier {
       registry: registry,
       cache: cache ?? AudioCache.inMemory(),
       customSources: customSources ?? CustomSourceStore(),
+      logins: logins ?? LoginStore(),
     );
   }
 
@@ -107,6 +114,14 @@ class AppController extends ChangeNotifier {
   final SourceRegistry registry;
   final AudioCache cache;
   final CustomSourceStore customSources;
+  final LoginStore logins;
+
+  /// 当前待处理的登录请求，UI 层监听并打开应用内 WebView。
+  final ValueNotifier<LoginRequest?> loginRequest =
+      ValueNotifier<LoginRequest?>(null);
+
+  /// 并发的查询可能同时撞上同一个源的登录失效；共享一个 Completer 去重。
+  Completer<bool>? _activeLogin;
 
   double _appliedSpeed;
   bool _wasPlaying = false;
@@ -126,8 +141,18 @@ class AppController extends ChangeNotifier {
 
   ContentSource? sourceOf(String id) => registry.get(id);
 
+  void _configureSources() {
+    registry.configure(settings.context.withLogins(logins.snapshot()));
+  }
+
+  /// 登录态变化后重新配置所有源（它们从 SourceContext 读取 Cookie）。
+  void _onLoginsChanged() {
+    _configureSources();
+    notifyListeners();
+  }
+
   void _onSettingsChanged() {
-    registry.configure(settings.context);
+    _configureSources();
     if (_cacheLimitMb != settings.cacheLimitMb) {
       _cacheLimitMb = settings.cacheLimitMb;
       unawaited(cache.setLimit(settings.cacheLimitMb * 1024 * 1024));
@@ -223,7 +248,7 @@ class AppController extends ChangeNotifier {
     final List<List<Book>> groups = await Future.wait(
       sources.map((ContentSource source) async {
         try {
-          return await run(source);
+          return await _withLoginFor(source, () => run(source));
         } catch (_) {
           failed.add(source.name);
           return <Book>[];
@@ -282,7 +307,7 @@ class AppController extends ChangeNotifier {
     final ContentSource? source = registry.get(book.sourceId);
     if (source == null) return book;
     try {
-      return await source.detail(book);
+      return await _withLoginFor(source, () => source.detail(book));
     } catch (_) {
       return book;
     }
@@ -295,7 +320,10 @@ class AppController extends ChangeNotifier {
     if (candidates.isEmpty) return null;
     if (candidates.length == 1) {
       try {
-        return await candidates.first.importLink(input);
+        return await _withLoginFor(
+          candidates.first,
+          () => candidates.first.importLink(input),
+        );
       } catch (_) {
         return null;
       }
@@ -307,7 +335,7 @@ class AppController extends ChangeNotifier {
       unawaited(() async {
         Book? found;
         try {
-          found = await source.importLink(input);
+          found = await _withLoginFor(source, () => source.importLink(input));
         } catch (_) {
           found = null;
         }
@@ -339,7 +367,7 @@ class AppController extends ChangeNotifier {
             mimeType: 'audio/mpeg',
             cached: true,
           )
-        : await source.resolve(book, chapter);
+        : await _withLoginFor(source, () => source.resolve(book, chapter));
     if (requestId != _playRequestId) return null;
     final LibraryEntry? existing = library.entryFor(book.id);
     final Duration startAt =
@@ -406,7 +434,10 @@ class AppController extends ChangeNotifier {
     if (cache.has(book.id, chapter.id)) return true;
     final ContentSource? source = registry.get(book.sourceId);
     if (source == null) return false;
-    final Playable playable = await source.resolve(book, chapter);
+    final Playable playable = await _withLoginFor(
+      source,
+      () => source.resolve(book, chapter),
+    );
     return cache.save(book, chapter, playable, onProgress: onProgress);
   }
 
@@ -448,8 +479,81 @@ class AppController extends ChangeNotifier {
           .map((SourceRule rule) => DynamicSource(rule))
           .toList(),
     );
-    registry.configure(settings.context);
+    _configureSources();
     notifyListeners();
+  }
+
+  /// 执行一次源操作；若源报告需要登录，打开登录页并在成功后自动重试。
+  Future<T> _withLoginFor<T>(
+    ContentSource source,
+    Future<T> Function() action,
+  ) async {
+    for (int attempt = 0; attempt < 2; attempt++) {
+      try {
+        return await action();
+      } on LoginRequiredException catch (error) {
+        if (attempt == 1) rethrow;
+        final bool ok = await _requestLogin(error);
+        if (!ok) rethrow;
+      }
+    }
+    throw StateError('unreachable');
+  }
+
+  Future<bool> _requestLogin(LoginRequiredException error) async {
+    final Completer<bool>? pending = _activeLogin;
+    if (pending != null) return pending.future;
+    final ContentSource? source = registry.get(error.sourceId);
+    if (source == null || source.loginUrl.isEmpty) return false;
+    final Completer<bool> completer = Completer<bool>();
+    _activeLogin = completer;
+    loginRequest.value = LoginRequest(
+      sourceId: source.id,
+      sourceName: source.name,
+      url: source.loginUrl,
+      reason: error.message,
+    );
+    return completer.future;
+  }
+
+  /// 从设置/源仓库主动打开登录页（不依附于某次失败的查询）。
+  Future<void> openLogin(String sourceId) async {
+    final ContentSource? source = registry.get(sourceId);
+    if (source == null || source.loginUrl.isEmpty) return;
+    if (_activeLogin != null) return;
+    final Completer<bool> completer = Completer<bool>();
+    _activeLogin = completer;
+    loginRequest.value = LoginRequest(
+      sourceId: source.id,
+      sourceName: source.name,
+      url: source.loginUrl,
+      reason: '登录后可读取账号内容',
+    );
+    await completer.future;
+  }
+
+  /// 清除某个源的登录态（退出登录）。
+  Future<void> logout(String sourceId) => logins.clear(sourceId);
+
+  /// 登录页完成：保存登录态、重配源、放行等待中的操作（由调用方重试）。
+  Future<void> completeLogin(
+    String sourceId,
+    String cookies, {
+    Map<String, String> headers = const <String, String>{},
+  }) async {
+    await logins.save(sourceId, cookies: cookies, headers: headers);
+    _settleLogin(true);
+  }
+
+  void cancelLogin() => _settleLogin(false);
+
+  void _settleLogin(bool success) {
+    final Completer<bool>? completer = _activeLogin;
+    _activeLogin = null;
+    loginRequest.value = null;
+    if (completer != null && !completer.isCompleted) {
+      completer.complete(success);
+    }
   }
 
   void toggleFavorite(Book book) => library.toggleFavorite(book);
@@ -458,6 +562,8 @@ class AppController extends ChangeNotifier {
   void dispose() {
     library.flush();
     settings.removeListener(_onSettingsChanged);
+    logins.removeListener(_onLoginsChanged);
+    loginRequest.dispose();
     library.removeListener(_onLibraryChanged);
     player.removeListener(_onPlayerChanged);
     player.dispose();

@@ -13,6 +13,20 @@ abstract class ContentSource {
   bool get supportsImport;
   List<String> get categories => const <String>[];
 
+  /// 需要账号登录的「高级源」（B 站 / 喜马拉雅）。
+  /// 这类源仍然要用户在源仓库里主动添加，默认不启用。
+  bool get needsLogin => false;
+
+  /// 应用内 WebView 打开的登录页地址。
+  String get loginUrl => '';
+
+  /// 判断登录成功的标志性 Cookie 名（任一命中即可）。
+  List<String> get loginCookieKeys => const <String>[];
+
+  /// 登录页里需要 Hook 捕获的请求头名（如喜马拉雅的 xm-sign）。
+  /// 为空表示只采集 Cookie。
+  String get signatureHeader => '';
+
   void configure(SourceContext context) {}
 
   Future<List<Book>> search(String keyword, {int page = 1}) async => <Book>[];

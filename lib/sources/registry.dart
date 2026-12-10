@@ -1,8 +1,10 @@
 import '../models.dart';
+import 'bilibili_source.dart';
 import 'local_source.dart';
 import 'rss_source.dart';
 import 'source.dart';
 import 'webdav_source.dart';
+import 'ximalaya_source.dart';
 
 /// 数据源注册表：这里列出的是「源仓库」里可添加的实现。
 ///
@@ -15,7 +17,15 @@ class SourceRegistry {
   SourceRegistry({List<ContentSource>? sources})
     : _sources =
           sources ??
-          <ContentSource>[CustomRssSource(), WebDavSource(), LocalSource()];
+          <ContentSource>[
+            CustomRssSource(),
+            WebDavSource(),
+            LocalSource(),
+            // 两个需要账号的「高级源」：注册但默认不启用，用户在源仓库
+            // 主动添加后才出现在搜索/目录里。
+            BilibiliSource(),
+            XimalayaSource(),
+          ];
 
   final List<ContentSource> _sources;
 

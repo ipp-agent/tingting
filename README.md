@@ -28,7 +28,7 @@
 
 **应用出厂不带任何书源**：全部书源在「源仓库」里自行添加（首页空态有入口，设置 → 书源 → 源仓库），随时可移除。
 
-源仓库分三部分：
+源仓库分四部分：
 
 | 入口 | 说明 |
 |---|---|
@@ -36,21 +36,20 @@
 | 从 URL 导入 | 填规则 JSON 的链接（例如 `presets/` 的 raw 链接、自建托管），拉回后进编辑器确认 |
 | 手动编辑 | 空白编辑器自己写 |
 | 我的书源 | 已添加的规则，随时编辑 / 删除 / 复制 |
+| 高级源 | 哔哩哔哩、喜马拉雅——需要账号登录，应用内 WebView 登录后可直连播放 |
 | 基础源 | 本地音频、WebDAV、自己的 RSS 订阅（用户自有存储，不是内容源） |
 
-`presets/` 目录里的每份 JSON 都是标准自定义书源规则，当作示例库：复制内容后「导入 JSON」粘贴，或用 raw 链接「从 URL 导入」。规则字段见 [docs/custom-sources.md](docs/custom-sources.md)。
+三类书源：
 
-| 来源类型 | 说明 | 例子 |
+| 类型 | 说明 | 例子 |
 |---|---|---|
-| 公开接口 | 平台对外的搜索 / 详情 / 播放接口 | 哔哩哔哩、喜马拉雅、蜻蜓FM、猫耳FM、酷我畅听 |
-| 标准订阅 | 播客 RSS / Atom（兼容中文字符集） | Apple 播客目录、小宇宙、喜马拉雅公开 RSS、自定义 RSS |
-| 自有资源 | 用户自己的存储 | WebDAV / NAS、本地音频目录 |
+| JSON 规则源 | 用 URL 模板 / JSON 路径 / 正则描述公开接口，纯数据、可导入可编辑 | `presets/` 示例、自己写的规则 |
+| 高级登录源 | 逻辑 richer，需在应用内登录后读取账号内容；内置但默认不启用 | 哔哩哔哩（收藏夹 / 合集，只取 DASH 音轨）、喜马拉雅（专辑目录 + 签名播放） |
+| 自有资源 | 用户自己的存储 / 订阅 | WebDAV / NAS、本地音频、自己的 RSS |
 
-音频最终怎么播，同样由数据源决定，共有三种形态：
+音频都在应用内直连播放，支持倍速、定时、后台与续播；需要账号的高级源走应用内登录页，登录成功后自动返回继续播放。不内置任何「跳转官方页」的源。
 
-- **直链播放**：返回可播放的音频或 HLS 地址，在应用内播放，支持倍速、定时、后台与续播；
-- **跳转官方页**：需要登录或付费的内容交给官方 App / 浏览器打开，应用内不解密、不绕过限制；
-- **本地资源**：直接读取本机目录或 WebDAV 上的文件。
+`presets/` 目录里的每份 JSON 都是标准自定义书源规则，当作示例库：复制内容后「导入 JSON」粘贴，或用 raw 链接「从 URL 导入」。规则字段见 [docs/custom-sources.md](docs/custom-sources.md)。
 
 ## 导航结构
 
@@ -106,16 +105,23 @@
 
 ## 数据源
 
-| 猫耳FM | 公开 `dramaapi` 搜索 / 分集接口 | 搜索 · 分类 · 目录 | 免费音轨 HLS |
-| 本地音频 | 扫描本机目录，每个文件夹一本书 | 目录 | 本地文件 |
+应用出厂**一个内容源都不启用**，全部由用户在「源仓库」主动添加。注册表里只有三类基础源（本地音频 / WebDAV / 自己的 RSS）和两个默认关闭的高级源。
+
+**高级源（需登录）**
+
+| 源 | 目录 | 播放 | 登录方式 |
+|---|---|---|---|
+| 哔哩哔哩 | 公开搜索（视频）/ 登录后「我的收藏夹」；分 P 展开成章节 | DASH 音频轨直连，只取声音不取画面 | 应用内 WebView 扫码登录，Cookie 按源落盘 |
+| 喜马拉雅 | 公开专辑 / 曲目接口 | Web 播放地址（含 `xm-sign` 签名）解密后直连 | 应用内 WebView 登录，页面 Hook 捕获签名头 |
+
+登录回环是自动的：搜索 / 播放遇到登录失效，源抛出信号 → 控制器打开内置登录页 → 登录成功后 Cookie（及签名头）保存并重配所有源 → 自动重试刚才的操作。也就是说「跳网页登录后回来就能听」，不用手动回到原页面。登录态持久化，重启 App 仍在；源仓库里可以主动「登录 / 退出登录」。
 
 几点说明：
 
-- 三个 MacCMS 站共用一套模板，因此由**一个可配置数据源**（`lib/sources/maccms_source.dart`）实现，站点差异只体现在 URL 前缀与分类编号上。酷书网、全民听书的站内搜索被 WAF 拦截，只提供分类浏览，应用会自动隐藏搜索入口。
-- 听书网是 EmpireCMS 模板，路径与 MacCMS 不同（`/book/{拼音}/` + `/book/{拼音}/{id}.html`，音频在 `videourl` 配置里），单独实现在 `lib/sources/tingshuwang_source.dart`。它的章节列表是从新到旧排的，解析后按 id 升序重排，避免整本书倒着播。
-- 哔哩哔哩可在设置里填自己的 `SESSDATA`，用于读取自己账号已有的清晰度；不填也能正常使用公开内容。
-- 移动端访问本地目录受 Android 分区存储与权限限制，能读到哪些目录取决于系统授权；跨设备听书更推荐 WebDAV。
-- 网页解析类数据源转载公开内容、音频多托管于各平台 CDN，**站点改版或下线属正常现象**；解析失败时该源返回空结果而不是抛异常，应用会提示不可用。
+- 高级源是**内置实现但默认不启用**：因为 WBI 签名、DASH 音轨筛选、`xm-sign` 捕获都是代码逻辑，纯 JSON 规则表达不了，所以做成代码源而非预设规则。
+- 只读取账号本身有权访问的内容（自己的收藏夹、公开曲目）；不做付费内容解密、不绕过平台限制。喜马拉雅 VIP 曲目需要账号本身已购买。
+- 站点接口与签名算法会变动，**风控升级或改版属正常现象**；失效时源返回明确的登录 / 错误提示，不会静默吞成空结果。
+- 移动端访问本地目录受 Android 分区存储限制；跨设备听书更推荐 WebDAV。
 
 ## 界面
 
@@ -186,28 +192,30 @@ PR 与 fork 没有签名密钥时自动回退 debug 签名，保证编译验证�
 ```
 lib/
 ├── main.dart               # 入口：初始化后台播放 → 构建 AppController
-├── app.dart                # MaterialApp、主题模式、首页壳
+├── app.dart                # MaterialApp、主题模式、首页壳、LoginGate
 ├── app_info.dart           # 应用名与版本号
-├── models.dart             # Book / Chapter / Playable / SourceContext
+├── models.dart             # Book / Chapter / Playable / SourceContext / SourceLogin
 ├── sources/
-│   ├── source.dart         # ContentSource 契约（唯一的扩展点）
+│   ├── source.dart         # ContentSource 契约（含登录源扩展点）
 │   ├── dynamic/            # 自定义书源：规则模型、求值引擎、动态源
-│   ├── registry.dart       # 数据源注册表
-│   ├── bilibili_source.dart / ximalaya_source.dart / qtfm_source.dart …
-│   └── maccms_source.dart  # MacCMS 模板站通用实现（3 个站点共用）
+│   ├── registry.dart       # 数据源注册表（高级源默认不启用）
+│   ├── bilibili_source.dart   # 哔哩哔哩：分 P / 收藏夹 / DASH 音轨
+│   ├── ximalaya_source.dart   # 喜马拉雅：专辑 / 曲目 / xm-sign
+│   ├── ximalaya_crypto.dart   # 喜马拉雅播放地址解密
+│   ├── local_source.dart / webdav_source.dart / rss_source.dart / podcast_source.dart
 ├── services/
-│   ├── app_controller.dart # 聚合查询、去重排序、播放调度、自动连播
+│   ├── app_controller.dart # 聚合查询、去重排序、播放调度、登录回环、自动连播
 │   ├── player_service.dart # just_audio 封装：倍速、定时、进度、错误上报
 │   ├── library_store.dart  # 收藏与历史，节流落盘
 │   ├── settings_store.dart # 偏好与数据源开关（SharedPreferences）
+│   ├── login_store.dart    # 按源持久化 Cookie 与签名头
 │   ├── audio_cache.dart    # 音频缓存：下载、索引、清理
 │   ├── custom_source_store.dart  # 自定义书源持久化
 │   ├── notification_permission.dart  # 通知权限（MethodChannel）
 │   ├── http_client.dart    # 统一 UA、超时重试、GBK/GB2312 解码
-│   ├── wbi.dart            # 哔哩哔哩 WBI 签名
 │   ├── rss.dart            # RSS 2.0 / Atom 解析
 │   └── text_utils.dart     # 链接抽取、自然排序、HTML 实体
-├── ui/                     # 书源 / 书源内容 / 搜索 / 收藏 / 历史 / 设置 / 详情 / 播放器
+├── ui/                     # 书源 / 书源内容 / 搜索 / 收藏 / 历史 / 设置 / 详情 / 播放器 / 登录页
 │                           # home_page 管底栏与抽屉，sources_page 是首页书源列表
 └── demo/                   # 离线演示入口与示例数据
 test/                       # 单元与渲染测试
@@ -221,9 +229,10 @@ UI ──► AppController.play(book, chapter)
          │
          ├─ SourceRegistry.get(book.sourceId)  →  ContentSource
          ├─ source.resolve(book, chapter)      →  Playable
+         │    └─ 若抛 LoginRequiredException：
+         │         └─ 弹出应用内 WebView 登录页 → 保存 Cookie/签名 → 自动重试本步
          └─ PlayerService.play(...)            →  just_audio
-                                                  ├─ audio / HLS：应用内播放
-                                                  └─ external：交给 url_launcher 打开官方页
+                                                  └─ audio / HLS：应用内播放
 ```
 
 设置、收藏与历史、播放器都是 `ChangeNotifier`，由 `AppController` 汇聚后通知界面，没有引入额外的状态管理依赖。
@@ -270,7 +279,7 @@ class MySource extends ContentSource {
 }
 ```
 
-然后在 `lib/sources/registry.dart` 的列表里加一个实例。`supportsSearch` / `supportsCatalog` / `supportsImport` 决定界面是否为该源显示搜索框、分类和导入入口；`resolve` 返回 `PlayableKind.external` 表示交给官方页面播放。
+然后在 `lib/sources/registry.dart` 的列表里加一个实例。`supportsSearch` / `supportsCatalog` / `supportsImport` 决定界面是否为该源显示搜索框、分类和导入入口。需要账号的源再覆写 `needsLogin` / `loginUrl` / `loginCookieKeys`，并在遇到登录失效时抛 `LoginRequiredException`，即可复用应用内登录页与自动重试回环。
 
 各站点的可用性调研结论（哪些接口还活着、哪些需要登录、哪些已下线）整理在 [docs/source-research.md](docs/source-research.md)，加新源前可以先看一眼，避免重复踩坑。
 
@@ -278,7 +287,7 @@ class MySource extends ContentSource {
 
 ```bash
 flutter analyze   # 应为 No issues found
-flutter test      # 63 个用例
+flutter test      # 74 个用例
 ```
 
 | 文件 | 用例数 | 覆盖内容 |
@@ -290,6 +299,7 @@ flutter test      # 63 个用例
 | `test/presets_test.dart` | 1 | 仓库 presets/ 每份规则可解析、可通过校验 |
 | `test/home_navigation_test.dart` | 5 | 底栏三格、书源切换模块、抽屉入口、导入型书源的模块、待播放列表 |
 | `test/design_preview_test.dart` | 14 | 界面渲染与截图（含电台页、直播播放器） |
+| `test/login_sources_test.dart` | 11 | Cookie 解析 / 登录态、B 站搜索·分 P·音轨筛选·登录回环、喜马拉雅搜索·曲目·签名回环·解密 |
 
 连真实接口的端到端检查需要网络，因此单独放在 `tools/` 下，不参与 CI 与默认测试：
 
@@ -307,7 +317,7 @@ flutter test tools/e2e_check.dart
 
 ## 合规与免责
 
-本项目只调用**公开接口、公开 RSS**，以及用户自己拥有访问权限的内容（WebDAV、本地文件），不破解 DRM、不绕过会员与付费限制。需要登录或付费的内容一律跳转官方页面。
+本项目只调用**公开接口、公开 RSS**，以及用户自己拥有访问权限的内容（WebDAV、本地文件、用户自己账号内已登录 / 已购买的内容）。不破解 DRM、不绕过会员与付费限制：高级登录源只是复用用户本人浏览器的登录态读取其有权访问的内容，VIP / 付费曲目仍需账号本身已购买。
 
 所有内容版权归原平台与创作者所有。请遵守各平台服务条款，仅将本项目用于个人学习与研究，不要用于分发或商业用途。
 

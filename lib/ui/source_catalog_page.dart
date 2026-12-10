@@ -85,7 +85,11 @@ class SourceCatalogPage extends StatelessWidget {
     return Scaffold(
       appBar: AppBar(title: const Text('源仓库')),
       body: AnimatedBuilder(
-        animation: Listenable.merge(<Listenable>[app, app.customSources]),
+        animation: Listenable.merge(<Listenable>[
+          app,
+          app.customSources,
+          app.logins,
+        ]),
         builder: (BuildContext context, Widget? child) {
           return ListView(
             padding: const EdgeInsets.fromLTRB(16, 12, 16, 28),
@@ -150,9 +154,12 @@ class SourceCatalogPage extends StatelessWidget {
                     ),
                   ),
                 ),
+              _label(context, '高级源（需要账号登录）'),
+              for (final ContentSource source in app.sources)
+                if (source.needsLogin) _advancedTile(context, app, source),
               _label(context, '基础源（用户自有存储）'),
               for (final ContentSource source in app.sources)
-                _basicTile(context, app, source),
+                if (!source.needsLogin) _basicTile(context, app, source),
             ],
           );
         },
@@ -208,6 +215,73 @@ class SourceCatalogPage extends StatelessWidget {
                 icon: const Icon(Icons.delete_outline_rounded),
                 onPressed: () => confirmDeleteSource(context, rule),
               ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _advancedTile(
+    BuildContext context,
+    AppController app,
+    ContentSource source,
+  ) {
+    final ThemeData theme = Theme.of(context);
+    final ColorScheme scheme = theme.colorScheme;
+    final bool added = app.settings.isEnabled(source.id);
+    final bool loggedIn = app.logins.isLoggedIn(source.id);
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 10),
+      child: Material(
+        color: AppTheme.containerOf(scheme),
+        borderRadius: BorderRadius.circular(AppTheme.rLg),
+        clipBehavior: Clip.antiAlias,
+        child: ListTile(
+          contentPadding: const EdgeInsets.fromLTRB(12, 6, 8, 6),
+          leading: Icon(
+            loggedIn
+                ? Icons.verified_user_outlined
+                : Icons.account_circle_outlined,
+            color: loggedIn ? scheme.primary : scheme.onSurfaceVariant,
+          ),
+          title: Text(source.name, style: theme.textTheme.titleSmall),
+          subtitle: Text(
+            '$source.description\n'
+            '${loggedIn ? "已登录" : "未登录 · 添加后播放时会自动打开登录页"}',
+            style: theme.textTheme.bodySmall!.copyWith(
+              color: scheme.onSurfaceVariant,
+            ),
+          ),
+          isThreeLine: true,
+          trailing: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: <Widget>[
+              if (added && loggedIn)
+                IconButton(
+                  tooltip: '退出登录',
+                  icon: const Icon(Icons.logout_outlined),
+                  onPressed: () => app.logout(source.id),
+                ),
+              if (added && !loggedIn)
+                IconButton(
+                  tooltip: '登录',
+                  icon: const Icon(Icons.login_rounded),
+                  onPressed: () => app.openLogin(source.id),
+                ),
+              added
+                  ? OutlinedButton(
+                      onPressed: () async {
+                        await app.settings.setSourceEnabled(source.id, false);
+                      },
+                      child: const Text('移除'),
+                    )
+                  : FilledButton(
+                      onPressed: () async {
+                        await app.settings.setSourceEnabled(source.id, true);
+                      },
+                      child: const Text('添加'),
+                    ),
             ],
           ),
         ),

@@ -22,6 +22,7 @@ class DemoSource extends ContentSource {
     this.supportsImport = false,
     this.categories = const <String>[],
     this.books = const <Book>[],
+    this.group = '在线内容',
   });
 
   @override
@@ -44,6 +45,9 @@ class DemoSource extends ContentSource {
 
   @override
   final List<String> categories;
+
+  @override
+  final String group;
 
   final List<Book> books;
 
@@ -268,6 +272,7 @@ List<ContentSource> demoSources() {
       description: '公开搜索与专辑目录；付费内容跳官方页',
       supportsImport: true,
       categories: const <String>['有声小说', '悬疑', '人文', '相声', '历史'],
+      group: '在线内容',
       books: ximalaya,
     ),
     DemoSource(
@@ -296,6 +301,7 @@ List<ContentSource> demoSources() {
       name: '小宇宙播客',
       description: '读取公开 RSS；适合长播客',
       supportsCatalog: false,
+      group: '播客与订阅',
     ),
     DemoSource(
       id: 'demo-webdav',
@@ -303,6 +309,7 @@ List<ContentSource> demoSources() {
       description: '把私有目录当作书架',
       supportsSearch: false,
       supportsCatalog: false,
+      group: '本地与网盘',
     ),
   ];
 }

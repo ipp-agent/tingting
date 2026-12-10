@@ -224,7 +224,7 @@ class BookCard extends StatelessWidget {
 }
 
 /// 网格的统一度量：给定可用宽度，算出列数与每格高度。
-/// 发现页、书架收藏页共用，保证两处封面大小一致。
+/// 书源内容页与收藏页共用，保证两处封面大小一致。
 class BookGridMetrics {
   const BookGridMetrics._();
 
@@ -816,18 +816,22 @@ class PageHeader extends StatelessWidget {
     required this.title,
     this.subtitle = '',
     this.action,
+    this.leading,
   });
 
   final String title;
   final String subtitle;
   final Widget? action;
 
+  /// 大标题左侧的图标按钮（打开抽屉 / 返回上一级）。
+  final Widget? leading;
+
   @override
   Widget build(BuildContext context) {
     final ThemeData theme = Theme.of(context);
     return Padding(
-      padding: const EdgeInsets.fromLTRB(
-        AppTheme.gutter,
+      padding: EdgeInsets.fromLTRB(
+        leading == null ? AppTheme.gutter : AppTheme.gutter - 12,
         12,
         AppTheme.gutter - 8,
         4,
@@ -835,6 +839,10 @@ class PageHeader extends StatelessWidget {
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: <Widget>[
+          if (leading != null) ...<Widget>[
+            Padding(padding: const EdgeInsets.only(top: 2), child: leading!),
+            const SizedBox(width: 4),
+          ],
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -912,6 +920,22 @@ class PillTabs extends StatelessWidget {
           );
         },
       ),
+    );
+  }
+}
+
+/// 大标题左侧的抽屉按钮。放在页面里而不是 AppBar，保持 MD3 的大标题版式。
+class NavDrawerButton extends StatelessWidget {
+  const NavDrawerButton({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    return TonalIconButton(
+      icon: Icons.menu_rounded,
+      tooltip: '打开导航',
+      size: 44,
+      iconSize: 22,
+      onPressed: () => Scaffold.of(context).openDrawer(),
     );
   }
 }

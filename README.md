@@ -9,14 +9,14 @@
 
 <table>
   <tr>
-    <td align="center"><img src="screenshots/01-discover-light.png" width="210" alt="发现"></td>
-    <td align="center"><img src="screenshots/08-detail-light.png" width="210" alt="详情"></td>
-    <td align="center"><img src="screenshots/09-player-light.png" width="210" alt="播放器"></td>
-    <td align="center"><img src="screenshots/10-player-dark.png" width="210" alt="深色播放器"></td>
+    <td align="center"><img src="screenshots/01-sources-light.png" width="210" alt="书源"></td>
+    <td align="center"><img src="screenshots/06-source-browse.png" width="210" alt="书源内容"></td>
+    <td align="center"><img src="screenshots/10-player-light.png" width="210" alt="播放器"></td>
+    <td align="center"><img src="screenshots/02-sources-dark.png" width="210" alt="深色模式"></td>
   </tr>
   <tr>
-    <td align="center">发现</td>
-    <td align="center">详情</td>
+    <td align="center">书源</td>
+    <td align="center">书源内容</td>
     <td align="center">播放器</td>
     <td align="center">深色模式</td>
   </tr>
@@ -40,13 +40,29 @@
 - **跳转官方页**：需要登录或付费的内容交给官方 App / 浏览器打开，应用内不解密、不绕过限制；
 - **本地资源**：直接读取本机目录或 WebDAV 上的文件。
 
+## 导航结构
+
+```
+书源（首页）
+├── 书源列表：在线内容 / 播客与订阅 / 网页听书 / 本地与网盘
+│   └── 进入某个书源 → 二级导航 = 该书源的模块（分类）→ 内容网格 → 详情 → 播放
+├── 搜索：顶栏进入，可跨源聚合，也可只在某个书源内搜
+├── 收藏
+├── 历史
+└── 抽屉：正在播放 / 继续收听 / 书源 / 收藏 / 历史 / 源管理 / 设置 / 关于
+```
+
+界面参考了同类应用「我的听书」的骨架（底栏 + 抽屉 + 书源优先），但去掉了它那个写死的「本地书库」入口：本地音频与 WebDAV 在这里只是两个普通书源，选中哪个书源，二级导航就换成那个书源自己的模块。
+
 ## 功能
 
-**发现与搜索**
+**书源**
 
+- 首页就是书源列表：按「在线内容 / 播客与订阅 / 网页听书 / 本地与网盘」分组，每个源标出它支持的能力
+- 点进一个书源，第二条导航栏换成**这个源自己的模块**（分类），下面的内容跟着模块走；换源就换一套模块
+- 本地音频、WebDAV 也是书源，没有单独的「本地书库」入口
 - 多源聚合搜索：并发查询所有已启用数据源，按 `book.id` 去重，再按标题 / 作者相关度排序
-- 单源失败不拖垮整页：页面提示是哪几个源不可用，并提供「重试」
-- 按数据源、按分类浏览，分类由各数据源自己声明
+- 也可以在单个书源内搜索；单源失败不拖垮整页，页面提示是哪几个源不可用并支持重试
 
 **播放**
 
@@ -55,16 +71,16 @@
 - 自动连播：一集播完自动进入同书下一集，可在设置里关闭
 - 进度续播：章节级书签，重启后从上次位置继续；倍速同样会被记住
 
-**书架**
+**收藏与历史**
 
-- 收藏与最近播放，最近播放带进度条与剩余时长
+- 收藏独立成页，历史记录带进度条、剩余时长与当前集，可单条滑动删除或一键清空
 - 进度落盘节流（10s 写盘、2s 通知 UI），暂停或切集时立即落盘，避免杀进程丢进度
 - 历史记录只保存章节 id / 标题 / 时长，不为每集序列化整份目录
 
 **其他**
 
 - 链接导入：粘贴分享文案即可，自动从文本里抽取链接（支持 B 站短链、红果短剧、喜马拉雅专辑、播客与 RSS）
-- 数据源开关：关掉的源不参与发现、搜索与导入
+- 书源开关：关掉的源不再出现在书源列表、搜索与导入里
 - Material 3 主题：跟随系统 / 浅色 / 深色
 - 离线演示模式：不联网也能把界面完整走一遍
 
@@ -101,7 +117,7 @@
 
 ## 界面
 
-界面按 Material Design 3 实现：以 `#2F6B5C` 为种子色生成亮 / 暗两套配色，页面里不出现硬编码色值。色板、字阶、圆角、组件清单与 11 张界面截图见 [docs/design.md](docs/design.md)。
+界面按 Material Design 3 实现：以 `#2F6B5C` 为种子色生成亮 / 暗两套配色，页面里不出现硬编码色值。色板、字阶、圆角、组件清单与 12 张界面截图见 [docs/design.md](docs/design.md)。
 
 不联网看界面（使用离线示例数据，不访问任何真实接口）：
 
@@ -165,6 +181,7 @@ PR 与 fork 没有签名密钥时自动回退 debug 签名，保证编译验证�
 lib/
 ├── main.dart               # 入口：初始化后台播放 → 构建 AppController
 ├── app.dart                # MaterialApp、主题模式、首页壳
+├── app_info.dart           # 应用名与版本号
 ├── models.dart             # Book / Chapter / Playable / SourceContext
 ├── sources/
 │   ├── source.dart         # ContentSource 契约（唯一的扩展点）
@@ -180,7 +197,8 @@ lib/
 │   ├── wbi.dart            # 哔哩哔哩 WBI 签名
 │   ├── rss.dart            # RSS 2.0 / Atom 解析
 │   └── text_utils.dart     # 链接抽取、自然排序、HTML 实体
-├── ui/                     # 发现 / 搜索 / 书架 / 设置 / 详情 / 播放器 / MD3 主题
+├── ui/                     # 书源 / 书源内容 / 搜索 / 收藏 / 历史 / 设置 / 详情 / 播放器
+│                           # home_page 管底栏与抽屉，sources_page 是首页书源列表
 └── demo/                   # 离线演示入口与示例数据
 test/                       # 单元与渲染测试
 tools/e2e_check.dart        # 真实接口端到端检查（不进默认测试套件）
@@ -198,7 +216,7 @@ UI ──► AppController.play(book, chapter)
                                                   └─ external：交给 url_launcher 打开官方页
 ```
 
-设置、书架、播放器都是 `ChangeNotifier`，由 `AppController` 汇聚后通知界面，没有引入额外的状态管理依赖。
+设置、收藏与历史、播放器都是 `ChangeNotifier`，由 `AppController` 汇聚后通知界面，没有引入额外的状态管理依赖。
 
 ## 新增数据源
 
@@ -244,7 +262,7 @@ class MySource extends ContentSource {
 
 ```bash
 flutter analyze   # 应为 No issues found
-flutter test      # 53 个用例
+flutter test      # 57 个用例
 ```
 
 | 文件 | 用例数 | 覆盖内容 |
@@ -253,6 +271,7 @@ flutter test      # 53 个用例
 | `test/core_logic_test.dart` | 11 | 链接抽取、自然排序、HTML 实体、GBK/GB2312 探测、历史记录落盘与旧格式兼容 |
 | `test/maccms_source_test.dart` | 12 | MacCMS 列表 / 目录 / 音频直链 / 链接导入，三个站点通用 |
 | `test/tingshuwang_source_test.dart` | 9 | 听书网列表 / 章节排序 / 音频直链 / 链接导入 |
+| `test/home_navigation_test.dart` | 3 | 底栏只有书源 / 收藏 / 历史，点书源切换二级模块，抽屉进设置 |
 | `test/design_preview_test.dart` | 11 | 界面渲染与截图 |
 
 连真实接口的端到端检查需要网络，因此单独放在 `tools/` 下，不参与 CI 与默认测试：

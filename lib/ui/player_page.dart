@@ -189,7 +189,7 @@ class PlayerPage extends StatelessWidget {
             body: const EmptyView(
               icon: Icons.headphones_rounded,
               title: '还没有播放内容',
-              message: '去发现页挑一本，或搜索任意关键词开始。',
+              message: '去书源里挑一本，或搜索任意关键词开始。',
             ),
           );
         }

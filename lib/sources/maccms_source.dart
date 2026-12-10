@@ -110,6 +110,9 @@ const MacCmsSite qmtswSite = MacCmsSite(
 /// 只解析站点公开页面上直接给出的音频地址；不登录、不绕过任何限制。
 /// 站点改版或下线时，解析函数会返回空列表而不是抛异常，聚合层会提示该源不可用。
 class MacCmsSource extends ContentSource {
+  @override
+  String get group => '网页听书';
+
   MacCmsSource(this.site, {AppHttpClient? httpClient})
     : _http = httpClient ?? AppHttpClient();
 

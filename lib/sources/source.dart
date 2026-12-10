@@ -5,6 +5,9 @@ abstract class ContentSource {
   String get id;
   String get name;
   String get description;
+
+  /// 书源页的分组标签。默认归到「在线内容」，本地 / 订阅类各自覆盖。
+  String get group => '在线内容';
   bool get supportsSearch;
   bool get supportsCatalog;
   bool get supportsImport;

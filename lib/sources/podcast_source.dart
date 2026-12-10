@@ -6,6 +6,9 @@ import 'source.dart';
 
 /// 通过 Apple/iTunes 公开播客目录搜索节目，再读取创作者公开的 RSS。
 class PodcastSource extends ContentSource {
+  @override
+  String get group => '播客与订阅';
+
   PodcastSource({AppHttpClient? httpClient})
     : _http = httpClient ?? AppHttpClient();
 

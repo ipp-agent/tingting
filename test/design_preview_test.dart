@@ -9,11 +9,13 @@ import 'package:tingshu_app/models.dart';
 import 'package:tingshu_app/services/app_controller.dart';
 import 'package:tingshu_app/ui/app_scope.dart';
 import 'package:tingshu_app/ui/book_detail_page.dart';
+import 'package:tingshu_app/ui/favorites_page.dart';
+import 'package:tingshu_app/ui/history_page.dart';
 import 'package:tingshu_app/ui/home_page.dart';
-import 'package:tingshu_app/ui/library_page.dart';
 import 'package:tingshu_app/ui/player_page.dart';
 import 'package:tingshu_app/ui/search_page.dart';
 import 'package:tingshu_app/ui/settings_page.dart';
+import 'package:tingshu_app/ui/source_browse_page.dart';
 import 'package:tingshu_app/ui/theme.dart';
 
 /// 设计走查用的截图测试。
@@ -113,6 +115,16 @@ Future<void> _pumpScreen(
   await tester.pumpAndSettle();
 }
 
+/// 收藏 / 历史是嵌在 HomePage 里的 Tab 内容，单独截图时补一层 Scaffold。
+class _TabHost extends StatelessWidget {
+  const _TabHost({required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => Scaffold(body: child);
+}
+
 Book _demoBook(int index) {
   final DemoSource source = demoSources().first as DemoSource;
   return source.books[index];
@@ -135,16 +147,16 @@ void main() {
 
   setUpAll(_loadPreviewFonts);
 
-  testWidgets('发现页 · 亮色', (WidgetTester tester) async {
+  testWidgets('书源 · 亮色', (WidgetTester tester) async {
     final AppController controller = await _controller();
     await _pumpScreen(tester, controller, const HomePage());
-    await _expectScreen(tester, '01-discover-light.png');
+    await _expectScreen(tester, '01-sources-light.png');
   });
 
-  testWidgets('发现页 · 暗色', (WidgetTester tester) async {
+  testWidgets('书源 · 暗色', (WidgetTester tester) async {
     final AppController controller = await _controller();
     await _pumpScreen(tester, controller, const HomePage(), dark: true);
-    await _expectScreen(tester, '02-discover-dark.png');
+    await _expectScreen(tester, '02-sources-dark.png');
   });
 
   testWidgets('导入链接弹窗', (WidgetTester tester) async {
@@ -171,41 +183,53 @@ void main() {
     await _expectScreen(tester, '05-search-results.png');
   });
 
-  testWidgets('书架 · 最近播放', (WidgetTester tester) async {
+  testWidgets('书源内容 · 模块导航', (WidgetTester tester) async {
     final AppController controller = await _controller();
-    await _pumpScreen(tester, controller, const LibraryPage());
-    await tester.tap(find.text('最近播放'));
-    await tester.pumpAndSettle();
-    await _expectScreen(tester, '06-library-history.png');
+    await _pumpScreen(
+      tester,
+      controller,
+      const SourceBrowsePage(sourceId: 'demo-ximalaya'),
+    );
+    await _expectScreen(tester, '06-source-browse.png');
   });
 
-  testWidgets('书架 · 收藏', (WidgetTester tester) async {
+  testWidgets('收藏', (WidgetTester tester) async {
     final AppController controller = await _controller();
-    await _pumpScreen(tester, controller, const LibraryPage());
-    await _expectScreen(tester, '07-library-favorites.png');
+    await _pumpScreen(
+      tester,
+      controller,
+      const _TabHost(child: FavoritesPage()),
+    );
+    await _expectScreen(tester, '07-favorites.png');
+  });
+
+  testWidgets('历史', (WidgetTester tester) async {
+    final AppController controller = await _controller();
+    await _pumpScreen(tester, controller, const _TabHost(child: HistoryPage()));
+    await _expectScreen(tester, '08-history.png');
   });
 
   testWidgets('书籍详情', (WidgetTester tester) async {
     final AppController controller = await _controller();
     await _pumpScreen(tester, controller, BookDetailPage(book: _demoBook(0)));
-    await _expectScreen(tester, '08-detail-light.png');
+    await _expectScreen(tester, '09-detail-light.png');
   });
 
   testWidgets('播放器 · 亮色', (WidgetTester tester) async {
     final AppController controller = await _controller();
     await _pumpScreen(tester, controller, const PlayerPage());
-    await _expectScreen(tester, '09-player-light.png');
+    await _expectScreen(tester, '10-player-light.png');
   });
 
   testWidgets('播放器 · 暗色', (WidgetTester tester) async {
     final AppController controller = await _controller();
     await _pumpScreen(tester, controller, const PlayerPage(), dark: true);
-    await _expectScreen(tester, '10-player-dark.png');
+    await _expectScreen(tester, '11-player-dark.png');
   });
 
   testWidgets('设置页', (WidgetTester tester) async {
     final AppController controller = await _controller();
     await _pumpScreen(tester, controller, const SettingsPage());
-    await _expectScreen(tester, '11-settings-light.png');
+    await _expectScreen(tester, '12-settings-light.png');
   });
 }

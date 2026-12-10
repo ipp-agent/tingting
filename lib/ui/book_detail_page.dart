@@ -129,7 +129,7 @@ class _BookDetailPageState extends State<BookDetailPage> {
                               ? scheme.onPrimary
                               : scheme.onSurfaceVariant,
                         ),
-                        tooltip: favorite ? '取消收藏' : '加入书架',
+                        tooltip: favorite ? '取消收藏' : '加入收藏',
                         onPressed: () => app.toggleFavorite(_book),
                       ),
                     ),

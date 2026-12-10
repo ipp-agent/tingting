@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../app_info.dart';
 import '../services/settings_store.dart';
 import '../sources/source.dart';
 import 'app_scope.dart';
@@ -95,6 +96,15 @@ class _SettingsPageState extends State<SettingsPage> {
             PageHeader(
               title: '设置',
               subtitle: '外观、数据源与播放偏好',
+              leading: Navigator.canPop(context)
+                  ? TonalIconButton(
+                      icon: Icons.arrow_back_rounded,
+                      tooltip: '返回',
+                      size: 44,
+                      iconSize: 22,
+                      onPressed: () => Navigator.maybePop(context),
+                    )
+                  : null,
               action: TonalIconButton(
                 icon: Icons.add_link_rounded,
                 tooltip: '导入链接',
@@ -157,8 +167,8 @@ class _SettingsPageState extends State<SettingsPage> {
               ],
             ),
             _section(
-              title: '已注册数据源',
-              subtitle: '关闭后不再参与发现、搜索与链接导入',
+              title: '书源管理',
+              subtitle: '关闭后不再出现在书源列表、搜索与导入里',
               children: <Widget>[
                 for (int i = 0; i < app.sources.length; i++) ...<Widget>[
                   if (i > 0)
@@ -265,7 +275,8 @@ class _SettingsPageState extends State<SettingsPage> {
             ),
             _section(
               title: '关于',
-              subtitle: '拾音听书 v1.2.0 · Flutter + Material 3',
+              subtitle:
+                  '${AppInfo.name} v${AppInfo.version} · Flutter + Material 3',
               children: <Widget>[
                 ListTile(
                   leading: Icon(

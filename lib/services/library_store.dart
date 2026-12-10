@@ -201,6 +201,14 @@ class LibraryStore extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// 清空全部收听记录（收藏不受影响）。
+  void clearHistory() {
+    if (_history.isEmpty) return;
+    _history = <String, LibraryEntry>{};
+    _persist();
+    notifyListeners();
+  }
+
   Book _snapshot(Book book) => book.copyWith(chapters: const <Chapter>[]);
 
   void _prune() {

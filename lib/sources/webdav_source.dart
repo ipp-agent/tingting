@@ -9,6 +9,9 @@ import 'source.dart';
 
 /// 用 WebDAV PROPFIND 把 NAS / 网盘里的音频目录变成书。
 class WebDavSource extends ContentSource {
+  @override
+  String get group => '本地与网盘';
+
   WebDavSource({AppHttpClient? httpClient})
     : _http = httpClient ?? AppHttpClient();
 

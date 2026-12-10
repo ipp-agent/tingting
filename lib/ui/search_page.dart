@@ -10,7 +10,13 @@ import 'theme.dart';
 import 'widgets.dart';
 
 class SearchPage extends StatefulWidget {
-  const SearchPage({super.key});
+  const SearchPage({super.key, this.initialSourceId, this.title});
+
+  /// 从某个书源进来时，默认只搜这个源。
+  final String? initialSourceId;
+
+  /// 页面标题，例如「在「喜马拉雅」里搜索」。
+  final String? title;
 
   @override
   State<SearchPage> createState() => _SearchPageState();
@@ -18,7 +24,7 @@ class SearchPage extends StatefulWidget {
 
 class _SearchPageState extends State<SearchPage> {
   final TextEditingController _controller = TextEditingController();
-  String? _sourceId;
+  late String? _sourceId = widget.initialSourceId;
   List<Book> _results = <Book>[];
   List<String> _failedSources = <String>[];
   bool _loading = false;
@@ -122,8 +128,19 @@ class _SearchPageState extends State<SearchPage> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: <Widget>[
             PageHeader(
-              title: '搜索',
-              subtitle: '一次问到 ${sources.length} 个已启用的数据源',
+              title: widget.title ?? '搜索',
+              subtitle: _sourceId == null
+                  ? '一次问到 ${sources.length} 个已启用的数据源'
+                  : '只在当前书源里搜索',
+              leading: Navigator.canPop(context)
+                  ? TonalIconButton(
+                      icon: Icons.arrow_back_rounded,
+                      tooltip: '返回',
+                      size: 44,
+                      iconSize: 22,
+                      onPressed: () => Navigator.maybePop(context),
+                    )
+                  : null,
               action: TonalIconButton(
                 icon: Icons.add_link_rounded,
                 tooltip: '导入链接',

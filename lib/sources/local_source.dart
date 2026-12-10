@@ -7,6 +7,9 @@ import 'source.dart';
 /// 把本机目录当作书架：一级子目录是一本书，里面每个音频是一章。
 /// 注意：手机端能否访问某个路径取决于系统权限。
 class LocalSource extends ContentSource {
+  @override
+  String get group => '本地与网盘';
+
   SourceContext _context = const SourceContext();
 
   @override

@@ -12,6 +12,9 @@ import 'source.dart';
 ///
 /// 章节按上传顺序分配自增 id，且列表是从新到旧排的，所以解析后按 id 升序重排。
 class TingshuwangSource extends ContentSource {
+  @override
+  String get group => '网页听书';
+
   TingshuwangSource({AppHttpClient? httpClient})
     : _http = httpClient ?? AppHttpClient();
 
@@ -94,9 +97,8 @@ class TingshuwangSource extends ContentSource {
   Future<List<Book>> search(String keyword, {int page = 1}) async {
     final String word = keyword.trim();
     if (word.isEmpty || page > 1) return <Book>[];
-    final Uri uri = Uri.parse(
-      '$host$searchPath',
-    ).replace(queryParameters: <String, String>{'q': word});
+    final Uri uri = Uri.parse('$host$searchPath')
+        .replace(queryParameters: <String, String>{'q': word});
     final String html = await _http.getText(uri, extraHeaders: _headers);
     return parseListing(html, category: '搜索：$word');
   }
@@ -274,9 +276,8 @@ class TingshuwangSource extends ContentSource {
     final Uri? uri = Uri.tryParse(input.trim());
     if (uri == null || uri.host.isEmpty) return null;
     if (!uri.host.toLowerCase().contains('tingshuwang.cc')) return null;
-    final RegExpMatch? match = RegExp(
-      r'/book/([A-Za-z0-9_]+)(?:/|$)',
-    ).firstMatch(uri.path);
+    final RegExpMatch? match = RegExp(r'/book/([A-Za-z0-9_]+)(?:/|$)')
+        .firstMatch(uri.path);
     if (match == null) return null;
     final String slug = match.group(1)!;
     if (_reservedSlugs.contains(slug)) return null;

@@ -30,13 +30,15 @@
 
 源仓库分三部分：
 
-| 部分 | 内容 |
+| 入口 | 说明 |
 |---|---|
-| 预设规则包 | 从 GitHub 仓库 `presets/` 在线拉取 JSON 规则，一键添加；离线时也可手动粘贴规则 |
-| 我的书源 | 已添加的自定义规则，可编辑 / 删除 / 复制 JSON |
+| 导入 JSON | 把一份完整的规则 JSON 复制到剪贴板，点按钮粘贴进编辑器确认保存 |
+| 从 URL 导入 | 填规则 JSON 的链接（例如 `presets/` 的 raw 链接、自建托管），拉回后进编辑器确认 |
+| 手动编辑 | 空白编辑器自己写 |
+| 我的书源 | 已添加的规则，随时编辑 / 删除 / 复制 |
 | 基础源 | 本地音频、WebDAV、自己的 RSS 订阅（用户自有存储，不是内容源） |
 
-`presets/` 目录里的每份 JSON 都是标准自定义书源规则，可以用「新增自定义书源」直接粘贴，也可以复制改造成自己的源。规则字段见 [docs/custom-sources.md](docs/custom-sources.md)。
+`presets/` 目录里的每份 JSON 都是标准自定义书源规则，当作示例库：复制内容后「导入 JSON」粘贴，或用 raw 链接「从 URL 导入」。规则字段见 [docs/custom-sources.md](docs/custom-sources.md)。
 
 | 来源类型 | 说明 | 例子 |
 |---|---|---|
@@ -276,7 +278,7 @@ class MySource extends ContentSource {
 
 ```bash
 flutter analyze   # 应为 No issues found
-flutter test      # 62 个用例
+flutter test      # 63 个用例
 ```
 
 | 文件 | 用例数 | 覆盖内容 |

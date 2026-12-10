@@ -149,7 +149,10 @@ flutter run
 **打包**
 
 ```bash
-# 通用 release APK
+# 按 ABI 拆分的 release APK（推荐，单个包约 20 MB）
+flutter build apk --release --split-per-abi
+
+# 通用包（三份引擎都带上，约 54 MB，仅用于分发不便区分的场景）
 flutter build apk --release
 ```
 
@@ -159,8 +162,8 @@ CI 配置见 [.github/workflows/build.yml](.github/workflows/build.yml)，在 pu
 
 1. `flutter analyze`
 2. `flutter test`
-3. `flutter build apk --release`（通用单 APK，不做 ABI 拆分）
-4. 上传 `Tingshu-<version>.apk` 作为构建产物，保留 90 天
+3. `flutter build apk --release --split-per-abi`（按 ABI 拆分，另加 `--split-debug-info` 剥离调试符号）
+4. 上传 `Tingshu-<version>-arm64-v8a.apk` / `-armeabi-v7a` / `-x86_64` 三个产物，保留 90 天
 
 打 `v*` 标签时额外发布 GitHub Release，并用 `apksigner` 校验产物不是 debug 签名。版本号取自 `pubspec.yaml`，打标签时以标签为准。
 

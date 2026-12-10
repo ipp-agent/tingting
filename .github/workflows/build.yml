@@ -142,14 +142,16 @@ jobs:
             } >> "$GITHUB_ENV"
           fi
 
-      # 统一构建 universal release APK（不使用 --split-per-abi），原因：
-      # 1) 只需一个产物，tag 发布与 PR 校验走同一条 build 路径；
-      # 2) split-per-abi 会按 ABI 派生不同 versionCode 并产出多个 APK，发布与校验都更复杂；
-      # 3) release 构建覆盖 R8 / 资源收缩 / 签名配置，比 debug 更能验证真实发布链路。
+      # 按 ABI 拆分构建。通用包会把三份 Flutter 引擎（arm64 / armv7 / x86_64）
+      # 一起塞进 APK，体积约 54 MB；拆分后每个包只带自己那份引擎，约 20 MB。
+      # --split-debug-info 把 AOT 快照里的调试信息单独存到 build/symbols，
+      # 不进 APK，需要还原堆栈时用对应符号文件。
       # 无签名密钥时（PR / fork）自动回退 debug 签名，保证编译验证仍能进行。
       - name: Build release APK
         run: |
           flutter build apk --release \
+            --split-per-abi \
+            --split-debug-info=build/symbols \
             --build-name="${{ needs.version.outputs.version }}" \
             --build-number="${GITHUB_RUN_NUMBER}"
 
@@ -157,21 +159,29 @@ jobs:
         run: |
           set -e
           mkdir -p dist
-          cp build/app/outputs/flutter-apk/app-release.apk "dist/Tingshu-${{ needs.version.outputs.version }}.apk"
+          V="${{ needs.version.outputs.version }}"
+          for abi in arm64-v8a armeabi-v7a x86_64; do
+            src="build/app/outputs/flutter-apk/app-$abi-release.apk"
+            [ -f "$src" ] || { echo "::error::缺少 $src"; exit 1; }
+            cp "$src" "dist/Tingshu-$V-$abi.apk"
+          done
           ls -lh dist
 
       - name: Verify release signature
         if: startsWith(github.ref, 'refs/tags/')
         run: |
-          APK="dist/Tingshu-${{ needs.version.outputs.version }}.apk"
+          set -e
           SDK="${ANDROID_HOME:-$ANDROID_SDK_ROOT}"
           APKSIGNER=$(find "$SDK/build-tools" -name apksigner -type f 2>/dev/null | sort -V | tail -n1)
           [ -n "$APKSIGNER" ] || { echo "::error::apksigner not found"; exit 1; }
-          "$APKSIGNER" verify --print-certs "$APK" | head -8
-          if "$APKSIGNER" verify --print-certs "$APK" | grep -q "CN=Android Debug"; then
-            echo "::error::APK 仍是 debug 签名，组织签名密钥未生效"
-            exit 1
-          fi
+          for APK in dist/*.apk; do
+            echo "== $APK"
+            "$APKSIGNER" verify --print-certs "$APK" | head -6
+            if "$APKSIGNER" verify --print-certs "$APK" | grep -q "CN=Android Debug"; then
+              echo "::error::$APK 仍是 debug 签名，组织签名密钥未生效"
+              exit 1
+            fi
+          done
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
@@ -180,6 +190,14 @@ jobs:
           path: dist/*.apk
           if-no-files-found: error
           retention-days: 90
+
+      - name: Upload symbols
+        uses: actions/upload-artifact@v4
+        with:
+          name: android-symbols
+          path: build/symbols
+          if-no-files-found: warn
+          retention-days: 30
 
   release:
     name: Publish GitHub Release

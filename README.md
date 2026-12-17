@@ -326,6 +326,10 @@ flutter test tools/e2e_check.dart
 - 数据源设计与站点清单参考了 [yougeyouge90/tingshu](https://github.com/yougeyouge90/tingshu)（「我的听书」）。原项目书源是编译后的 Java / Kotlin 包，Flutter 无法直接加载，因此这里只移植了仍可用的公开 JSON 接口，并重写了播放层。
 - 播放与后台控制基于 [just_audio](https://github.com/ryanheise/just_audio) 与 [audio_service](https://github.com/ryanheise/audio_service)。
 
+## License
+
+本项目代码采用 MIT 许可证；第三方依赖与各数据源内容的版权归各自所有者所有。
+
 ## 版本记录
 
 见 [CHANGELOG.md](CHANGELOG.md)。

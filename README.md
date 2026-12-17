@@ -175,18 +175,7 @@ CI 配置见 [.github/workflows/build.yml](.github/workflows/build.yml)，在 pu
 5. 上传 `Tingshu-<version>-arm64-v8a.apk` / `-armeabi-v7a` / `-x86_64` 三个产物，保留 90 天
 
 打 `v*` 标签时额外发布 GitHub Release，并用 `apksigner` 校验产物不是 debug 签名。版本号取自 `pubspec.yaml`，打标签时以标签为准。
-
-签名密钥通过组织 secrets 注入，release job 需要以下四项：
-
-| Secret | 用途 |
-|---|---|
-| `KEYSTORE_BASE64` | keystore 文件的 base64 |
-| `KEYSTORE_PASSWORD` | keystore 密码 |
-| `KEY_ALIAS` | 私钥别名 |
-| `KEY_PASSWORD` | 私钥密码 |
-
-PR 与 fork 没有签名密钥时自动回退 debug 签名，保证编译验证仍能进行；tag 构建若读不到密钥会直接失败，避免把 debug 包发出去。
-
+
 ## 项目结构
 
 ```

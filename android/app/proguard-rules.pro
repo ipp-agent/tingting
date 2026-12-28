@@ -23,8 +23,9 @@
 -keep class * implements io.flutter.embedding.engine.plugins.activity.ActivityAware { *; }
 -keep class * implements io.flutter.embedding.engine.plugins.lifecycle.FlutterLifecycleAdapter { *; }
 
-# 保留注解与泛型签名，Gson / 序列化 / 平台通道的反射解析依赖它。
--keepattributes *Annotation*, Signature, InnerClasses, EnclosingMethod
+# 注意：这里不要加 `-keepattributes *Annotation*, Signature, InnerClasses, EnclosingMethod`。
+# 那会强制全工程保留签名与内部类信息，实测让 classes.dex 反而从 2.58 MB 涨到 3.15 MB。
+# 通用属性由 proguard-android-optimize.txt 处理即可。
 
 # SMB 客户端内部对配置项做反射，改名会导致连接失败。
 -keep class jcifs.** { *; }

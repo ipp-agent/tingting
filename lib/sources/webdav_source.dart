@@ -146,6 +146,9 @@ class WebDavSource extends ContentSource {
   @override
   String get group => '本地与网盘';
 
+  @override
+  bool get isPersonalResource => true;
+
   WebDavSource({AppHttpClient? httpClient})
     : _http = httpClient ?? AppHttpClient();
 

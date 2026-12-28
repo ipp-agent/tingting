@@ -104,6 +104,7 @@ class AppController extends ChangeNotifier {
     localFolders.addListener(_onContentDirectoriesChanged);
     storageAccounts.addListener(_onContentDirectoriesChanged);
     smbAccounts.addListener(_onContentDirectoriesChanged);
+    pluginSources.addListener(_onPluginSourcesChanged);
     player.addListener(_onPlayerChanged);
     player.onCompleted = _handleCompleted;
     final double initialSpeed = player.book == null
@@ -421,6 +422,8 @@ class AppController extends ChangeNotifier {
   void _onLibraryChanged() => notifyListeners();
 
   void _onContentDirectoriesChanged() => notifyListeners();
+
+  void _onPluginSourcesChanged() => notifyListeners();
 
   void _onPlayerChanged() {
     final Book? book = player.book;
@@ -1027,6 +1030,7 @@ class AppController extends ChangeNotifier {
     localFolders.removeListener(_onContentDirectoriesChanged);
     storageAccounts.removeListener(_onContentDirectoriesChanged);
     smbAccounts.removeListener(_onContentDirectoriesChanged);
+    pluginSources.removeListener(_onPluginSourcesChanged);
     loginRequest.dispose();
     library.removeListener(_onLibraryChanged);
     player.removeListener(_onPlayerChanged);

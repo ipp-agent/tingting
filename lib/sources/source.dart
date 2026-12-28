@@ -20,13 +20,16 @@ abstract class ContentSource {
 
   /// 书源页的分组标签。默认归到「在线内容」，本地 / 订阅类各自覆盖。
   String get group => '在线内容';
+
+  /// 标记依赖用户自己的订阅、文件或存储配置的数据源。
+  bool get isPersonalResource => false;
+
   bool get supportsSearch;
   bool get supportsCatalog;
   bool get supportsImport;
   List<String> get categories => const <String>[];
 
-  /// 需要账号登录的「高级源」（B 站 / 喜马拉雅）。
-  /// 这类源仍然要用户在源仓库里主动添加，默认不启用。
+  /// 源需要账号登录时返回 true。
   bool get needsLogin => false;
 
   /// 应用内 WebView 打开的登录页地址。

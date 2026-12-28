@@ -16,6 +16,9 @@ class CustomRssSource extends PodcastSource {
   String get description => '添加任意公开音频 RSS 地址，作为你自己的书源。';
 
   @override
+  bool get isPersonalResource => true;
+
+  @override
   bool get supportsImport => true;
 
   @override

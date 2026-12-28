@@ -9,6 +9,7 @@ import 'package:path_provider/path_provider.dart';
 import '../sources/plugins/js_engine_adapter.dart';
 import '../sources/plugins/js_plugin_host.dart';
 import '../sources/plugins/plugin_package.dart';
+import '../sources/plugins/shun_sources_v57_adapter.dart';
 
 class PluginStoreException implements Exception {
   const PluginStoreException(this.message);
@@ -402,7 +403,8 @@ class PluginStore extends ChangeNotifier {
   List<PluginTestRecord> testRecordsFor(String id) =>
       List<PluginTestRecord>.unmodifiable(get(id)?.tests ?? const []);
 
-  /// 测试只执行用户明确点击的包：初始化脚本并读取源元数据，不自动搜索或播放。
+  /// 测试只执行用户明确点击的包：适配已知格式，其他插件只加载
+  /// 元数据，不自动搜索或播放。
   Future<PluginTestRecord> testPlugin(
     String id,
     JsEngineFactory engineFactory,
@@ -412,26 +414,41 @@ class PluginStore extends ChangeNotifier {
     if (installation == null) {
       throw const PluginStoreException('插件不存在或已删除');
     }
-    final JsEngineAdapter engine = engineFactory();
+    final adaptedSources = ShunSourcesV57Adapter.adapt(installation.package);
+    JsEngineAdapter? engine;
     bool success = false;
     int sourceCount = 0;
     String message;
     try {
-      await engine.initialize(installation.package.scripts, host: hostFor(id));
-      final List<JsSourceMetadata> sources = await engine.listSources();
-      sourceCount = sources.length;
-      success = true;
-      message = sources.isEmpty
-          ? '脚本加载成功，但没有调用 registerSource 注册数据源'
-          : '加载成功，发现 ${sources.length} 个数据源：${sources.map((JsSourceMetadata item) => item.name).join('、')}';
+      if (adaptedSources != null) {
+        sourceCount = adaptedSources.length;
+        success = true;
+        message = ShunSourcesV57Adapter.testMessage;
+      } else {
+        final JsEngineAdapter activeEngine = engineFactory();
+        engine = activeEngine;
+        await activeEngine.initialize(
+          installation.package.scripts,
+          host: hostFor(id),
+        );
+        final List<JsSourceMetadata> sources = await activeEngine.listSources();
+        sourceCount = sources.length;
+        success = true;
+        message = sources.isEmpty
+            ? '脚本加载成功，但没有调用 registerSource 注册数据源'
+            : '加载成功，发现 ${sources.length} 个数据源：${sources.map((JsSourceMetadata item) => item.name).join('、')}';
+      }
     } catch (error) {
       message = '加载失败：$error';
     }
-    try {
-      await engine.dispose();
-    } catch (error) {
-      success = false;
-      message = '$message；释放引擎失败：$error';
+    final JsEngineAdapter? activeEngine = engine;
+    if (activeEngine != null) {
+      try {
+        await activeEngine.dispose();
+      } catch (error) {
+        success = false;
+        message = '$message；释放引擎失败：$error';
+      }
     }
     final PluginTestRecord record = PluginTestRecord(
       success: success,

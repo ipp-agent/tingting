@@ -20,6 +20,9 @@ class CustomRadioSource extends ContentSource {
   String get group => '电台直播';
 
   @override
+  bool get isPersonalResource => true;
+
+  @override
   bool get supportsSearch => true;
 
   @override

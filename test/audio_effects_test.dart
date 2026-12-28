@@ -49,6 +49,9 @@ Widget _playerView({String appearance = 'classic', bool playing = false}) {
           onAppearance: (_) {},
           onAudioEffect: (_) {},
           onNotificationLayout: (_) {},
+          onSeekStepChanged: (_) {},
+          onSkipOffsets: (int intro, int outro) {},
+          onSkipSilence: (_) {},
         ),
       ),
     ),
@@ -243,12 +246,41 @@ void main() {
         expect(find.byIcon(Icons.skip_next_rounded), findsOneWidget);
         expect(find.byIcon(Icons.play_arrow_rounded), findsOneWidget);
         expect(find.byIcon(Icons.palette_outlined), findsOneWidget);
-        expect(find.text('音效 · 人声'), findsOneWidget);
+        // 音效等低频设置收进了「更多」弹层，主屏只留最常用的快捷按钮。
+        expect(find.text('更多'), findsOneWidget);
         if (appearance == 'transcript') {
           expect(find.text('从文稿页导入字幕后显示'), findsOneWidget);
         }
         expect(tester.takeException(), isNull, reason: appearance);
       }
+    });
+
+    testWidgets('更多弹层收纳音效、步长、片头片尾、通知和定时', (WidgetTester tester) async {
+      tester.view.physicalSize = const Size(780, 1688);
+      tester.view.devicePixelRatio = 2;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      await tester.pumpWidget(_playerView());
+      await tester.pump();
+      await tester.ensureVisible(find.text('更多'));
+      await tester.tap(find.text('更多'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('音效 · 人声'), findsOneWidget);
+      for (final String text in <String>[
+        '播放',
+        '声音',
+        '其他',
+        '快进快退步长',
+        '片头片尾',
+        '跳过静音',
+        '通知栏布局',
+        '定时关闭',
+      ]) {
+        expect(find.text(text), findsWidgets, reason: text);
+      }
+      expect(tester.takeException(), isNull);
     });
 
     testWidgets('黑胶由播放状态驱动，暂停保持角度', (WidgetTester tester) async {

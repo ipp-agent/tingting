@@ -75,9 +75,12 @@ abstract class CmsAudioSource extends ContentSource {
   }
 
   /// 书籍条目里的「作者：」「播音：」「状态：」等行。
-  static Map<String, String> _fields(Element item) {
+  static Map<String, String> _fields(
+    Element item, [
+    String selector = '.info p',
+  ]) {
     final Map<String, String> result = <String, String>{};
-    for (final Element p in item.querySelectorAll('.info p')) {
+    for (final Element p in item.querySelectorAll(selector)) {
       final String text = p.text.trim();
       if (text.isEmpty) continue;
       final int index = text.contains('：')
@@ -102,44 +105,78 @@ abstract class CmsAudioSource extends ContentSource {
   }
 
   List<Book> _booksFrom(Document doc, Uri page, {required bool withStatus}) {
-    final Element? list = doc.querySelector('.category-list');
-    if (list == null) {
-      throw Exception('$name 的页面结构变化，找不到书籍列表');
+    final Element? desktop = doc.querySelector('.category-list');
+    if (desktop != null) {
+      final List<Book> books = <Book>[];
+      for (final Element item in desktop.querySelectorAll('li')) {
+        final Element? link = item.querySelector('.info h4 a');
+        if (link == null) continue;
+        final Book? book = _bookFrom(
+          href: link.attributes['href'] ?? '',
+          title: link.text.trim(),
+          fields: _fields(item),
+          cover: item.querySelector('.img img')?.attributes['src'] ?? '',
+          page: page,
+          withStatus: withStatus,
+        );
+        if (book != null) books.add(book);
+      }
+      return books;
     }
-    final List<Book> books = <Book>[];
-    for (final Element item in list.querySelectorAll('li')) {
-      final Element? link = item.querySelector('.info h4 a');
-      if (link == null) continue;
-      final String href = link.attributes['href'] ?? '';
-      final String title = link.text.trim();
-      if (href.isEmpty || title.isEmpty) continue;
-      final String url = _absolute(page, href);
-      final Map<String, String> fields = _fields(item);
-      final String artist = fields['播音'] ?? '';
-      final String status = withStatus ? (fields['状态'] ?? '') : '';
-      books.add(
-        Book.create(
-          sourceId: id,
-          rawId: url,
-          title: title,
-          author: fields['作者'] ?? '',
-          coverUrl: TextUtils.fixUrl(
-            item.querySelector('.img img')?.attributes['src'] ?? '',
-          ),
-          description: <String>[
-            if (artist.isNotEmpty) '播音：$artist',
-            if (status.isNotEmpty) status,
-          ].join(' · '),
-          sourceUrl: url,
-          category: fields['类别'] ?? '',
-          extra: <String, dynamic>{
-            'artist': artist,
-            'updatedAt': fields['时间'] ?? '',
-          },
-        ),
-      );
+    // 同一套内容站点还有手机版模板（`m.ting15.com` 下同样的分类路径），
+    // 列表是 `.clist > a > dl`，标题在 `dd h3`、字段在 `dd p`、封面在 `dt img`。
+    final Element? mobile = doc.querySelector('.clist');
+    if (mobile != null) {
+      final List<Book> books = <Book>[];
+      for (final Element item in mobile.querySelectorAll('a')) {
+        final Element? heading =
+            item.querySelector('dd h3') ?? item.querySelector('dd h2');
+        if (heading == null) continue;
+        final Book? book = _bookFrom(
+          href: item.attributes['href'] ?? '',
+          title: heading.text.trim(),
+          fields: _fields(item, 'dd p'),
+          cover: item.querySelector('dt img')?.attributes['src'] ?? '',
+          page: page,
+          withStatus: withStatus,
+        );
+        if (book != null) books.add(book);
+      }
+      return books;
     }
-    return books;
+    throw Exception('$name 的页面结构变化，找不到书籍列表：$page');
+  }
+
+  /// 把一条列表记录转成 [Book]；链接或书名缺失时返回 null（跳过这条）。
+  Book? _bookFrom({
+    required String href,
+    required String title,
+    required Map<String, String> fields,
+    required String cover,
+    required Uri page,
+    required bool withStatus,
+  }) {
+    if (href.isEmpty || title.isEmpty) return null;
+    final String url = _absolute(page, href);
+    final String artist = fields['播音'] ?? '';
+    final String status = withStatus ? (fields['状态'] ?? '') : '';
+    return Book.create(
+      sourceId: id,
+      rawId: url,
+      title: title,
+      author: fields['作者'] ?? '',
+      coverUrl: TextUtils.fixUrl(cover),
+      description: <String>[
+        if (artist.isNotEmpty) '播音：$artist',
+        if (status.isNotEmpty) status,
+      ].join(' · '),
+      sourceUrl: url,
+      category: fields['类别'] ?? '',
+      extra: <String, dynamic>{
+        'artist': artist,
+        'updatedAt': fields['时间'] ?? '',
+      },
+    );
   }
 
   /// 搜索页固定格式：`?s=ting-search-wd-关键词-p-页码.html`。
@@ -189,7 +226,13 @@ abstract class CmsAudioSource extends ContentSource {
       throw Exception('$name 的书籍页结构变化，找不到章节列表');
     }
     final String intro = doc.querySelector('.intro p')?.text.trim() ?? '';
-    final String cover = doc.querySelector('.pic img')?.attributes['src'] ?? '';
+    // 封面在 `.bookinfo .book .bimg img`（电脑版 / 手机版同一个类名）；
+    // 旧的 `.pic img` 已经不存在，留着当兜底。
+    final String cover = _firstAttr(doc, <String>[
+      '.book .bimg img',
+      '.bimg img',
+      '.pic img',
+    ], 'src');
     // 书籍页标题带着站点后缀，去掉「有声小说」这类尾巴。
     final String heading = (doc.querySelector('h1')?.text ?? '')
         .replaceFirst(RegExp(r'有声小说$'), '')
@@ -228,6 +271,15 @@ abstract class CmsAudioSource extends ContentSource {
       sourceUrl: value,
     );
     return detail(book);
+  }
+
+  static String _firstAttr(Document doc, List<String> selectors, String name) {
+    for (final String selector in selectors) {
+      final String value =
+          doc.querySelector(selector)?.attributes[name]?.trim() ?? '';
+      if (value.isNotEmpty) return value;
+    }
+    return '';
   }
 
   static String _meta(Document doc, String name) {

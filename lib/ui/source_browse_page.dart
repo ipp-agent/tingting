@@ -9,6 +9,7 @@ import 'book_detail_page.dart';
 import 'player_page.dart';
 import 'import_dialog.dart';
 import 'search_page.dart';
+import 'source_catalog_page.dart';
 import 'theme.dart';
 import 'widgets.dart';
 
@@ -136,6 +137,64 @@ class _SourceBrowsePageState extends State<SourceBrowsePage> {
     );
   }
 
+  /// 用户自己导入的 JSON 规则源只「停用」，不做删除。
+  bool get _isCustom => widget.sourceId.startsWith('custom_');
+
+  void _openSourceCatalog() {
+    Navigator.push(
+      context,
+      MaterialPageRoute<void>(
+        builder: (BuildContext context) => const SourceCatalogPage(),
+      ),
+    );
+  }
+
+  /// AppBar 溢出菜单与失败空态共用的「取消订阅」入口：
+  /// 确认 → 停用这个书源 → 回到书源列表并给出提示。
+  Future<void> _unsubscribe() async {
+    final ContentSource? source = _source;
+    if (source == null) return;
+    final AppController app = AppScope.of(context);
+    // 弹窗会先关掉，页面也会被 pop，所以先把这两个状态取出来。
+    final ScaffoldMessengerState messenger = ScaffoldMessenger.of(context);
+    final NavigatorState navigator = Navigator.of(context);
+    final bool custom = _isCustom;
+    final bool? confirmed = await showDialog<bool>(
+      context: context,
+      builder: (BuildContext context) => AlertDialog(
+        title: Text(custom ? '停用「${source.name}」？' : '取消订阅「${source.name}」？'),
+        content: Text(
+          custom
+              ? '只会把这条书源从首页收起来，你导入的 JSON 规则仍然保留在源仓库里，'
+                    '之后可以随时重新启用；规则不会被删除。'
+              : '书源会从首页和搜索结果里移除，收藏与收听记录不受影响，'
+                    '之后可以在「源仓库」里重新添加。',
+        ),
+        actions: <Widget>[
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('再想想'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: Text(custom ? '停用' : '取消订阅'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true) return;
+    await app.settings.setSourceEnabled(source.id, false);
+    if (!mounted) return;
+    navigator.pop();
+    messenger.showSnackBar(
+      SnackBar(
+        content: Text(
+          custom ? '已停用${source.name}，规则仍保留在源仓库' : '已取消订阅${source.name}',
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final ContentSource? source = _source;
@@ -193,6 +252,40 @@ class _SourceBrowsePageState extends State<SourceBrowsePage> {
               tooltip: '刷新',
               onPressed: _load,
             ),
+          // 快捷退订：不用回源仓库翻列表，在这里就能把这个源收起来。
+          PopupMenuButton<String>(
+            tooltip: '更多操作',
+            icon: const Icon(Icons.more_vert_rounded),
+            onSelected: (String value) {
+              if (value == 'unsubscribe') {
+                _unsubscribe();
+              } else if (value == 'catalog') {
+                _openSourceCatalog();
+              }
+            },
+            itemBuilder: (BuildContext context) => <PopupMenuEntry<String>>[
+              PopupMenuItem<String>(
+                value: 'unsubscribe',
+                child: Row(
+                  children: <Widget>[
+                    const Icon(Icons.unsubscribe_outlined, size: 20),
+                    const SizedBox(width: 10),
+                    Text(_isCustom ? '停用这个书源' : '取消订阅'),
+                  ],
+                ),
+              ),
+              const PopupMenuItem<String>(
+                value: 'catalog',
+                child: Row(
+                  children: <Widget>[
+                    Icon(Icons.tune_rounded, size: 20),
+                    SizedBox(width: 10),
+                    Text('在源仓库中管理'),
+                  ],
+                ),
+              ),
+            ],
+          ),
           const SizedBox(width: 4),
         ],
       ),
@@ -323,12 +416,13 @@ class _SourceBrowsePageState extends State<SourceBrowsePage> {
       return LoadingView(message: '正在从 ${source.name} 取内容…');
     }
     if (_error != null) {
-      return EmptyView(
-        icon: Icons.cloud_off_rounded,
-        title: '加载失败',
+      // 用户在失败页最想做的往往不是反复重试，而是先把这个源退掉，
+      // 所以失败空态除了「重试」再给一个「取消订阅」。
+      return _LoadErrorView(
         message: '$_error',
-        actionLabel: '重试',
-        onAction: _load,
+        onRetry: _load,
+        onUnsubscribe: _unsubscribe,
+        unsubscribeLabel: _isCustom ? '停用这个书源' : '取消订阅',
       );
     }
     if (_books.isEmpty) {
@@ -390,6 +484,68 @@ class _SourceBrowsePageState extends State<SourceBrowsePage> {
                 );
               },
             ),
+    );
+  }
+}
+
+/// 加载失败的空态：主操作是「重试」，次操作是「取消订阅」。
+class _LoadErrorView extends StatelessWidget {
+  const _LoadErrorView({
+    required this.message,
+    required this.onRetry,
+    required this.onUnsubscribe,
+    required this.unsubscribeLabel,
+  });
+
+  final String message;
+  final VoidCallback onRetry;
+  final VoidCallback onUnsubscribe;
+  final String unsubscribeLabel;
+
+  @override
+  Widget build(BuildContext context) {
+    final ThemeData theme = Theme.of(context);
+    final ColorScheme scheme = theme.colorScheme;
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.all(32),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: <Widget>[
+            Container(
+              width: 88,
+              height: 88,
+              decoration: BoxDecoration(
+                color: AppTheme.containerOf(scheme),
+                shape: BoxShape.circle,
+              ),
+              child: Icon(
+                Icons.cloud_off_rounded,
+                size: 36,
+                color: scheme.onSurfaceVariant,
+              ),
+            ),
+            const SizedBox(height: 20),
+            Text('加载失败', style: theme.textTheme.titleMedium),
+            const SizedBox(height: 6),
+            Text(
+              message,
+              textAlign: TextAlign.center,
+              style: theme.textTheme.bodyMedium!.copyWith(
+                color: scheme.onSurfaceVariant,
+              ),
+            ),
+            const SizedBox(height: 20),
+            TonalButton(onPressed: onRetry, label: '重试'),
+            const SizedBox(height: 4),
+            TextButton.icon(
+              onPressed: onUnsubscribe,
+              icon: const Icon(Icons.unsubscribe_outlined, size: 18),
+              label: Text(unsubscribeLabel),
+            ),
+          ],
+        ),
+      ),
     );
   }
 }

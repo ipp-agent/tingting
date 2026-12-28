@@ -96,15 +96,59 @@ String categoryPage() {
 ''';
 }
 
+String mobileCategoryPage() {
+  return '''
+<html><body>
+<section class="category">
+  <h1>武侠玄幻</h1>
+  <div class="cate-nav">
+    <a href="/wuxiaxuanhuan/index1-order-hits.html" data="order-hits">按人气排</a>
+  </div>
+  <div class="clist">
+    <a href="/wuxiaxuanhuan/2117.html">
+      <dl>
+        <dt><img src="https://img.example.com/2117.jpg" alt="无敌剑域" width="75" height="100"></dt>
+        <dd>
+          <h3>无敌剑域</h3>
+          <p>类别：武侠玄幻</p>
+          <p>作者：青鸾峰上</p>
+          <p>播音：有声的紫襟</p>
+          <p>时间：2026-07-20 16:17:16</p>
+        </dd>
+      </dl>
+    </a>
+    <a href="/wuxiaxuanhuan/2114.html">
+      <dl>
+        <dt><img src="https://img.example.com/2114.jpg" alt="我身上有条龙"></dt>
+        <dd>
+          <h3>我身上有条龙</h3>
+          <p>类别：武侠玄幻</p>
+          <p>作者：香辣小龙虾</p>
+        </dd>
+      </dl>
+    </a>
+  </div>
+</section>
+</body></html>
+''';
+}
+
 String bookPage() {
   return '''
 <html><body>
-<div class="h-book">
-  <h1>凡人修仙传有声小说</h1>
-  <p>类别：武侠玄幻</p>
-  <p>作者：忘语</p>
-  <p>播音：关彦之</p>
-  <p>状态：全集完结</p>
+<div class="bookinfo">
+  <div class="book">
+    <div class="bimg">
+      <img width="180" height="240" src="https://img.example.com/1770.jpg" alt="凡人修仙传有声小说">
+    </div>
+    <div class="binfo">
+      <h1>凡人修仙传有声小说</h1>
+      <p>类别：武侠玄幻</p>
+      <p>作者：忘语</p>
+      <p>播音：关彦之</p>
+      <p>状态：全集完结</p>
+    </div>
+  </div>
 </div>
 <div class="intro"><p>一个普通的山村穷小子，偶然之下跨入江湖小门派。</p></div>
 <div class="playlist">
@@ -177,6 +221,27 @@ void main() {
         throwsA(predicate((Object error) => '$error'.contains('没有这个分类'))),
       );
     });
+
+    test('页面结构完全不认识时，报错里带上真正请求的地址', () async {
+      final AppHttpClient client = fakeHttp(
+        (http.Request request) async =>
+            htmlResponse('<html><body><div>改版了</div></body></html>'),
+      );
+      final NianYinSource source = NianYinSource(httpClient: client);
+
+      expect(
+        () => source.catalog(category: '恐怖灵异', page: 3),
+        throwsA(
+          predicate(
+            (Object error) =>
+                '$error'.contains('结构变化') &&
+                '$error'.contains(
+                  'https://www.nianyin.com/kongbulingyi/index3.html',
+                ),
+          ),
+        ),
+      );
+    });
   });
 
   group('听书站目录', () {
@@ -214,6 +279,34 @@ void main() {
       expect(NianYinSource().name, '念音网');
       expect(source.group, '在线内容');
     });
+
+    // 同一套站点程序还有手机版模板（`m.ting15.com` 下同样的分类路径），
+    // 列表是 `.clist > a > dl`：以前只认 `.category-list`，命中手机版就会
+    // 抛「结构变化」导致整个目录空态，这里锁住双模板解析。
+    test('手机版模板（.clist）也能解析出同样的书籍', () async {
+      final AppHttpClient client = fakeHttp(
+        (http.Request request) async => htmlResponse(mobileCategoryPage()),
+      );
+      final NianYinSource source = NianYinSource(httpClient: client);
+
+      final List<Book> books = await source.catalog(category: '武侠玄幻');
+
+      expect(books, hasLength(2));
+      expect(books.first.title, '无敌剑域');
+      expect(books.first.author, '青鸾峰上');
+      expect(books.first.extra['artist'], '有声的紫襟');
+      expect(books.first.extra['updatedAt'], '2026-07-20 16:17:16');
+      expect(books.first.category, '武侠玄幻');
+      expect(books.first.coverUrl, 'https://img.example.com/2117.jpg');
+      expect(
+        books.first.sourceUrl,
+        'https://www.nianyin.com/wuxiaxuanhuan/2117.html',
+      );
+      expect(books.first.description, contains('播音：有声的紫襟'));
+      // 手机版列表没有「状态」行，第二本书也没有播音，不能因此丢掉条目。
+      expect(books.last.title, '我身上有条龙');
+      expect(books.last.description, isEmpty);
+    });
   });
 
   group('听书站详情', () {
@@ -239,6 +332,8 @@ void main() {
         'https://www.nianyin.com/wuxiaxuanhuan/1770/0-1.html',
       );
       expect(detailed.description, contains('山村穷小子'));
+      // 真实书籍页的封面在 `.bookinfo .book .bimg img`，旧的 `.pic img` 已不存在。
+      expect(detailed.coverUrl, 'https://img.example.com/1770.jpg');
     });
 
     test('书籍页没有章节时抛异常', () async {

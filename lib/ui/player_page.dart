@@ -236,75 +236,6 @@ class PlayerPage extends StatelessWidget {
     }
   }
 
-  Future<void> _showMoreSheet(BuildContext context) async {
-    final AppController app = AppScope.of(context);
-    final Book? book = app.player.book;
-    if (book == null) return;
-    await showModalBottomSheet<void>(
-      context: context,
-      showDragHandle: true,
-      builder: (BuildContext sheetContext) => SafeArea(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: <Widget>[
-            if (book.sourceUrl.isNotEmpty)
-              ListTile(
-                leading: const Icon(Icons.open_in_new_rounded),
-                title: const Text('打开来源页面'),
-                subtitle: const Text('在浏览器里查看原始页面'),
-                onTap: () {
-                  Navigator.pop(sheetContext);
-                  launchExternal(context, book.sourceUrl);
-                },
-              ),
-            ListTile(
-              leading: const Icon(Icons.lyrics_outlined),
-              title: const Text('章节文稿'),
-              subtitle: const Text('跟随播放、搜索、跳转或导入字幕'),
-              onTap: () {
-                Navigator.pop(sheetContext);
-                _openTranscript(context);
-              },
-            ),
-            ListTile(
-              leading: const Icon(Icons.queue_music_rounded),
-              title: const Text('待播放列表'),
-              onTap: () {
-                Navigator.pop(sheetContext);
-                _showQueue(context);
-              },
-            ),
-            ListTile(
-              leading: const Icon(Icons.download_done_rounded),
-              title: const Text('缓存'),
-              subtitle: Text(
-                '已缓存 ${app.cache.cachedChapterIds(book.id).length} 集',
-              ),
-              onTap: () {
-                Navigator.pop(sheetContext);
-                _showCacheSheet(context);
-              },
-            ),
-            ListTile(
-              leading: const Icon(Icons.download_for_offline_outlined),
-              title: const Text('缓存管理'),
-              onTap: () {
-                Navigator.pop(sheetContext);
-                Navigator.push(
-                  context,
-                  MaterialPageRoute<void>(
-                    builder: (BuildContext context) => const CachePage(),
-                  ),
-                );
-              },
-            ),
-            const SizedBox(height: 8),
-          ],
-        ),
-      ),
-    );
-  }
-
   Future<void> _showCacheSheet(BuildContext context) async {
     final AppController app = AppScope.of(context);
     final Book? book = app.player.book;
@@ -660,7 +591,15 @@ class PlayerPage extends StatelessWidget {
             cached: app.cache.has(book.id, chapter.id),
             fromCache: player.playable?.cached ?? false,
             onCache: () => _showCacheSheet(context),
-            onMore: () => _showMoreSheet(context),
+            onOpenTranscript: () => _openTranscript(context),
+            onOpenCachePage: () {
+              Navigator.push(
+                context,
+                MaterialPageRoute<void>(
+                  builder: (BuildContext context) => const CachePage(),
+                ),
+              );
+            },
             onPlaybackMode: (PlaybackMode mode) {
               unawaited(app.settings.setPlaybackMode(book.id, mode));
             },
@@ -728,6 +667,12 @@ class PlayerPage extends StatelessWidget {
   }
 }
 
+/// 播放页的垂直节奏：区块之间用 [_gapBlock]，块内用更小的间距。
+const double _gapBlock = 12;
+
+/// 封面尺寸下限：再小就认不出封面了。
+const double _coverMin = 120;
+
 /// 播放页的纯展示组件：所有状态由外部传入，便于设计预览与截图。
 class PlayerView extends StatelessWidget {
   const PlayerView({
@@ -765,7 +710,8 @@ class PlayerView extends StatelessWidget {
     this.onPrevious,
     this.onNext,
     this.onOpenSource,
-    this.onMore,
+    this.onOpenTranscript,
+    this.onOpenCachePage,
     this.fromCache = false,
     this.onQueue,
     this.onCache,
@@ -825,7 +771,12 @@ class PlayerView extends StatelessWidget {
   final VoidCallback? onPrevious;
   final VoidCallback? onNext;
   final VoidCallback? onOpenSource;
-  final VoidCallback? onMore;
+
+  /// 「更多」弹层里的章节文稿入口。
+  final VoidCallback? onOpenTranscript;
+
+  /// 「更多」弹层里的缓存管理入口。
+  final VoidCallback? onOpenCachePage;
 
   /// 当前播放的是本地缓存文件。
   final bool fromCache;
@@ -856,6 +807,9 @@ class PlayerView extends StatelessWidget {
         ? 0
         : math.min(position.inSeconds.toDouble(), total).toDouble();
 
+    final bool compactHeader =
+        currentAppearance == 'minimal' || currentAppearance == 'transcript';
+
     return DecoratedBox(
       decoration: _backgroundDecoration(scheme, currentAppearance),
       child: SafeArea(
@@ -865,30 +819,15 @@ class PlayerView extends StatelessWidget {
             Expanded(
               child: LayoutBuilder(
                 builder: (BuildContext context, BoxConstraints constraints) {
-                  final double cover = switch (currentAppearance) {
-                    'immersive' => math.max(
-                      160,
-                      math.min(
-                        constraints.maxWidth - 48,
-                        constraints.maxHeight * 0.56,
-                      ),
-                    ),
-                    'vinyl' => math.max(
-                      148,
-                      math.min(
-                        constraints.maxWidth - 72,
-                        constraints.maxHeight * 0.48,
-                      ),
-                    ),
-                    'minimal' || 'transcript' => 96.0,
-                    _ => math.max(
-                      148,
-                      math.min(
-                        constraints.maxWidth - 96,
-                        constraints.maxHeight * 0.46,
-                      ),
-                    ),
-                  };
+                  // 极矮的屏幕（如 320×568）再收一档间距，保证封面不用低于下限。
+                  final double gap = constraints.maxHeight < 520
+                      ? 6
+                      : _gapBlock;
+                  final double cover = _coverSize(
+                    constraints,
+                    currentAppearance,
+                    gap,
+                  );
                   return SingleChildScrollView(
                     padding: const EdgeInsets.symmetric(
                       horizontal: AppTheme.gutter,
@@ -898,9 +837,7 @@ class PlayerView extends StatelessWidget {
                         minHeight: constraints.maxHeight,
                       ),
                       child: Column(
-                        mainAxisAlignment:
-                            currentAppearance == 'minimal' ||
-                                currentAppearance == 'transcript'
+                        mainAxisAlignment: compactHeader
                             ? MainAxisAlignment.start
                             : MainAxisAlignment.center,
                         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -909,7 +846,7 @@ class PlayerView extends StatelessWidget {
                           if (currentAppearance == 'transcript')
                             _transcriptPlaceholder(context)
                           else
-                            const SizedBox(height: 20),
+                            SizedBox(height: gap),
                           if (isExternal)
                             _externalNotice(context)
                           else if (live)
@@ -950,15 +887,15 @@ class PlayerView extends StatelessWidget {
                               ),
                             ),
                           ],
-                          const SizedBox(height: 18),
+                          SizedBox(height: gap),
                           _controls(context),
-                          const SizedBox(height: 20),
+                          SizedBox(height: gap),
                           _secondaryActions(
                             context,
                             compact: currentAppearance == 'minimal',
                           ),
                           if (error != null) ...<Widget>[
-                            const SizedBox(height: 16),
+                            SizedBox(height: gap),
                             Container(
                               padding: const EdgeInsets.all(12),
                               decoration: BoxDecoration(
@@ -975,7 +912,7 @@ class PlayerView extends StatelessWidget {
                               ),
                             ),
                           ],
-                          const SizedBox(height: 24),
+                          SizedBox(height: gap),
                         ],
                       ),
                     ),
@@ -987,6 +924,49 @@ class PlayerView extends StatelessWidget {
         ),
       ),
     );
+  }
+
+  /// 封面尺寸：先给控件区留够高度预算，剩下的才给封面。
+  ///
+  /// 这样 360×640 / 390×844 这类屏幕上都能一屏放下，
+  /// 极矮的屏幕则把封面压到 [_coverMin] 并收紧间距。
+  double _coverSize(BoxConstraints constraints, String appearance, double gap) {
+    if (appearance == 'minimal' || appearance == 'transcript') return 96;
+    final double cap = switch (appearance) {
+      'immersive' => math.min(
+        constraints.maxWidth - 48,
+        constraints.maxHeight * 0.56,
+      ),
+      'vinyl' => math.min(
+        constraints.maxWidth - 72,
+        constraints.maxHeight * 0.48,
+      ),
+      _ => math.min(constraints.maxWidth - 96, constraints.maxHeight * 0.34),
+    };
+    final double budget =
+        constraints.maxHeight - _chromeHeight(appearance, gap);
+    return math.max(_coverMin, math.min(cap, budget));
+  }
+
+  /// 封面之外的固定占用：标题区、进度条、控制键、快捷按钮和它们之间的间距。
+  double _chromeHeight(String appearance, double gap) {
+    double sum = 12; // 封面与标题之间
+    // 书名 / 章节 / 书源信息药丸；沉浸外观的书名更大一号。
+    sum += (appearance == 'immersive' ? 40 : 32) + 4 + 20 + 8 + 26;
+    sum += gap; // 标题区之后
+    if (isExternal) {
+      sum += 176; // 外链提示卡
+    } else if (live) {
+      sum += 48; // 直播提示条
+    } else {
+      sum += 40 + 18; // 进度条 + 时间行
+    }
+    sum += gap; // 进度条之后
+    sum += 76; // 播放 / 上一集 / 下一集
+    if (onRewind != null || onFastForward != null) sum += 6 + 48;
+    sum += gap + 58 + gap; // 快捷按钮行与间距
+    if (error != null) sum += gap + 44;
+    return sum;
   }
 
   BoxDecoration _backgroundDecoration(ColorScheme scheme, String appearance) {
@@ -1085,7 +1065,6 @@ class PlayerView extends StatelessWidget {
             ),
           ],
         ),
-        const SizedBox(height: 20),
       ];
     }
     return <Widget>[
@@ -1099,7 +1078,7 @@ class PlayerView extends StatelessWidget {
               )
             : _cover(coverSize, immersive: appearance == 'immersive'),
       ),
-      SizedBox(height: appearance == 'immersive' ? 32 : 28),
+      SizedBox(height: appearance == 'immersive' ? 20 : 16),
       Text(
         book.title,
         textAlign: TextAlign.center,
@@ -1109,7 +1088,7 @@ class PlayerView extends StatelessWidget {
             ? theme.textTheme.headlineMedium
             : theme.textTheme.headlineSmall,
       ),
-      const SizedBox(height: 6),
+      const SizedBox(height: 4),
       Text(
         chapter.title,
         textAlign: TextAlign.center,
@@ -1119,7 +1098,7 @@ class PlayerView extends StatelessWidget {
           color: scheme.onSurfaceVariant,
         ),
       ),
-      const SizedBox(height: 10),
+      const SizedBox(height: 8),
       Center(
         child: Wrap(
           spacing: 6,
@@ -1206,6 +1185,16 @@ class PlayerView extends StatelessWidget {
             ],
           ),
         ),
+        if (onFavorite != null)
+          IconButton(
+            icon: Icon(
+              favorite ? Icons.favorite_rounded : Icons.favorite_border_rounded,
+              size: 23,
+              color: favorite ? scheme.primary : null,
+            ),
+            tooltip: favorite ? '取消收藏' : '收藏',
+            onPressed: onFavorite,
+          ),
         if (onAppearance != null)
           IconButton(
             icon: const Icon(Icons.palette_outlined, size: 23),
@@ -1215,7 +1204,7 @@ class PlayerView extends StatelessWidget {
         IconButton(
           icon: const Icon(Icons.more_horiz_rounded, size: 24),
           tooltip: '更多',
-          onPressed: onMore ?? onOpenSource,
+          onPressed: () => _showMoreSheet(context),
         ),
       ],
     );
@@ -1313,7 +1302,7 @@ class PlayerView extends StatelessWidget {
           ],
         ),
         if (onRewind != null || onFastForward != null) ...<Widget>[
-          const SizedBox(height: 8),
+          const SizedBox(height: 6),
           Wrap(
             alignment: WrapAlignment.center,
             crossAxisAlignment: WrapCrossAlignment.center,
@@ -1339,122 +1328,92 @@ class PlayerView extends StatelessWidget {
     );
   }
 
+  /// 快捷按钮：一行五个等宽格子，只放最常用的开关，其余都收进「更多」。
   Widget _secondaryActions(BuildContext context, {bool compact = false}) {
-    final ThemeData theme = Theme.of(context);
-    final ColorScheme scheme = theme.colorScheme;
-    return Wrap(
-      alignment: WrapAlignment.center,
-      spacing: 6,
-      runSpacing: 8,
-      children: <Widget>[
-        if (!compact && onPlaybackMode != null)
-          _actionPill(
-            context,
-            icon: switch (playbackMode) {
-              PlaybackMode.sequential => Icons.format_list_numbered_rounded,
-              PlaybackMode.single => Icons.repeat_one_rounded,
-              PlaybackMode.list => Icons.repeat_rounded,
-            },
-            label: switch (playbackMode) {
-              PlaybackMode.sequential => '顺序播放',
-              PlaybackMode.single => '单曲循环',
-              PlaybackMode.list => '列表循环',
-            },
-            active: playbackMode != PlaybackMode.sequential,
-            onTap: () {
-              final PlaybackMode next = switch (playbackMode) {
-                PlaybackMode.sequential => PlaybackMode.single,
-                PlaybackMode.single => PlaybackMode.list,
-                PlaybackMode.list => PlaybackMode.sequential,
-              };
-              onPlaybackMode!.call(next);
-            },
-          ),
-        if (!compact && onCache != null && !live)
-          _actionPill(
-            context,
-            icon: cached
-                ? Icons.download_done_rounded
-                : Icons.download_outlined,
-            label: cached ? '已缓存' : '缓存',
-            onTap: onCache,
-            active: cached,
-          ),
-        if (!live)
-          _actionPill(
-            context,
-            icon: Icons.speed_rounded,
-            label: '${speed.toString().replaceAll('.0', '')}x',
-            onTap: () => _showSpeedSheet(context),
-          ),
-        if (onVolume != null)
-          _actionPill(
-            context,
-            icon: Icons.volume_up_rounded,
-            label: '音量 ${volume.toStringAsFixed(1)}',
-            onTap: () => _showVolumeSheet(context),
-          ),
-        if (!compact && onSeekStepChanged != null && !live)
-          _actionPill(
-            context,
-            icon: Icons.av_timer_rounded,
-            label: '步长 $seekStepSeconds 秒',
-            onTap: () => _showSeekStepSheet(context),
-          ),
-        if (!compact && onSkipOffsets != null && !live)
-          _actionPill(
-            context,
-            icon: Icons.cut_outlined,
-            label: skipIntroSeconds == 0 && skipOutroSeconds == 0
-                ? '片头片尾'
-                : '片头 $skipIntroSeconds / 片尾 $skipOutroSeconds 秒',
-            active: skipIntroSeconds > 0 || skipOutroSeconds > 0,
-            onTap: () => _showSkipOffsetsSheet(context),
-          ),
-        if (!compact && onSkipSilence != null && !live)
-          _actionPill(
-            context,
-            icon: Icons.volume_off_outlined,
-            label: '跳过静音',
-            active: skipSilence,
-            onTap: () => onSkipSilence!(!skipSilence),
-          ),
-        if (onAudioEffect != null)
-          _actionPill(
-            context,
-            icon: Icons.equalizer_rounded,
-            label: '音效 · ${audioEffectPresetFor(audioEffect).label}',
-            active: audioEffect != 'standard',
-            onTap: () => _showAudioEffectSheet(context),
-          ),
-        if (onNotificationLayout != null)
-          _actionPill(
-            context,
-            icon: Icons.notifications_outlined,
-            label: '通知 · ${_notificationLayoutLabel(notificationLayout)}',
-            onTap: () => _showNotificationSheet(context),
-          ),
-        _actionPill(
+    final List<Widget> tiles = <Widget>[
+      if (!compact && onPlaybackMode != null)
+        _actionTile(
           context,
-          icon: Icons.bedtime_outlined,
-          label: sleepText.isEmpty ? '定时' : sleepText,
-          onTap: () => _showSleepSheet(context),
-          active: sleepText.isNotEmpty,
+          icon: switch (playbackMode) {
+            PlaybackMode.sequential => Icons.format_list_numbered_rounded,
+            PlaybackMode.single => Icons.repeat_one_rounded,
+            PlaybackMode.list => Icons.repeat_rounded,
+          },
+          label: switch (playbackMode) {
+            PlaybackMode.sequential => '顺序',
+            PlaybackMode.single => '单曲',
+            PlaybackMode.list => '列表',
+          },
+          tooltip: switch (playbackMode) {
+            PlaybackMode.sequential => '顺序播放，点按切换',
+            PlaybackMode.single => '单曲循环，点按切换',
+            PlaybackMode.list => '列表循环，点按切换',
+          },
+          active: playbackMode != PlaybackMode.sequential,
+          onTap: () {
+            final PlaybackMode next = switch (playbackMode) {
+              PlaybackMode.sequential => PlaybackMode.single,
+              PlaybackMode.single => PlaybackMode.list,
+              PlaybackMode.list => PlaybackMode.sequential,
+            };
+            onPlaybackMode!.call(next);
+          },
         ),
-        if (!compact)
-          _actionPill(
-            context,
-            icon: favorite
-                ? Icons.favorite_rounded
-                : Icons.favorite_border_rounded,
-            label: favorite ? '已收藏' : '收藏',
-            onTap: onFavorite,
-            active: favorite,
-            activeColor: scheme.primary,
-          ),
-      ],
+      if (!compact && onCache != null && !live)
+        _actionTile(
+          context,
+          icon: cached ? Icons.download_done_rounded : Icons.download_outlined,
+          label: cached ? '已缓存' : '缓存',
+          tooltip: cached ? '本集已缓存' : '缓存本集',
+          onTap: onCache,
+          active: cached,
+        ),
+      if (!live)
+        _actionTile(
+          context,
+          icon: Icons.speed_rounded,
+          label: '${speed.toString().replaceAll('.0', '')}x',
+          tooltip: '播放速度 ${speed.toString().replaceAll('.0', '')}x',
+          onTap: () => _showSpeedSheet(context),
+        ),
+      if (onVolume != null)
+        _actionTile(
+          context,
+          icon: Icons.volume_up_rounded,
+          label: '音量',
+          tooltip: '本书音量 ${volume.toStringAsFixed(1)}',
+          onTap: () => _showVolumeSheet(context),
+        ),
+      _actionTile(
+        context,
+        icon: Icons.tune_rounded,
+        label: '更多',
+        tooltip: '更多播放设置',
+        active: _hasAdvancedSettings,
+        onTap: () => _showMoreSheet(context),
+      ),
+    ];
+    return IntrinsicHeight(
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: <Widget>[
+          for (int i = 0; i < tiles.length; i++) ...<Widget>[
+            if (i > 0) const SizedBox(width: 8),
+            Expanded(child: tiles[i]),
+          ],
+        ],
+      ),
     );
   }
+
+  /// 「更多」里是否已有非默认设置，用来给入口一个状态提示。
+  bool get _hasAdvancedSettings =>
+      sleepText.isNotEmpty ||
+      skipSilence ||
+      skipIntroSeconds > 0 ||
+      skipOutroSeconds > 0 ||
+      audioEffect != 'standard' ||
+      notificationLayout != 'default';
 
   String _notificationLayoutLabel(String value) => switch (value) {
     'audiobook' => '听书',
@@ -1462,42 +1421,190 @@ class PlayerView extends StatelessWidget {
     _ => '默认',
   };
 
-  Widget _actionPill(
+  /// 等宽格子的快捷按钮：图标在上、短文案在下，保证一行排满且不挤压。
+  Widget _actionTile(
     BuildContext context, {
     required IconData icon,
     required String label,
+    required String tooltip,
     required VoidCallback? onTap,
     bool active = false,
-    Color? activeColor,
   }) {
     final ThemeData theme = Theme.of(context);
     final ColorScheme scheme = theme.colorScheme;
-    final Color foreground = active
-        ? (activeColor ?? scheme.primary)
-        : scheme.onSurfaceVariant;
-    return Material(
-      color: active
-          ? scheme.primaryContainer.withValues(alpha: 0.6)
-          : AppTheme.containerOf(scheme),
-      shape: const StadiumBorder(),
-      clipBehavior: Clip.antiAlias,
-      child: InkWell(
-        onTap: onTap,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: <Widget>[
-              Icon(icon, size: 18, color: foreground),
-              const SizedBox(width: 5),
-              Text(
-                label,
-                style: theme.textTheme.labelLarge!.copyWith(color: foreground),
-              ),
-            ],
+    final Color foreground = active ? scheme.primary : scheme.onSurfaceVariant;
+    return Tooltip(
+      message: tooltip,
+      child: Material(
+        color: active
+            ? scheme.primaryContainer.withValues(alpha: 0.6)
+            : AppTheme.containerOf(scheme),
+        borderRadius: BorderRadius.circular(AppTheme.rMd),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: onTap,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 8),
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: <Widget>[
+                Icon(icon, size: 22, color: foreground),
+                const SizedBox(height: 4),
+                Text(
+                  label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  textAlign: TextAlign.center,
+                  style: theme.textTheme.labelMedium!.copyWith(
+                    color: foreground,
+                  ),
+                ),
+              ],
+            ),
           ),
         ),
       ),
+    );
+  }
+
+  Widget _sheetSection(ThemeData theme, String title) {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 16, 16, 4),
+      child: Text(
+        title,
+        style: theme.textTheme.labelLarge!.copyWith(
+          color: theme.colorScheme.primary,
+        ),
+      ),
+    );
+  }
+
+  /// 「更多」弹层：放不进主屏的设置按「播放 / 声音 / 其他」分区排列。
+  Future<void> _showMoreSheet(BuildContext context) async {
+    await showModalBottomSheet<void>(
+      context: context,
+      showDragHandle: true,
+      isScrollControlled: true,
+      builder: (BuildContext sheetContext) {
+        final ThemeData theme = Theme.of(sheetContext);
+        void open(VoidCallback next) {
+          Navigator.pop(sheetContext);
+          next();
+        }
+
+        return SafeArea(
+          child: ConstrainedBox(
+            constraints: BoxConstraints(
+              maxHeight: MediaQuery.of(sheetContext).size.height * 0.78,
+            ),
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.only(bottom: 12),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: <Widget>[
+                  _sheetSection(theme, '播放'),
+                  if (onQueue != null)
+                    ListTile(
+                      leading: const Icon(Icons.queue_music_rounded),
+                      title: const Text('待播放列表'),
+                      subtitle: const Text('查看并跳转到其它集'),
+                      onTap: () => open(onQueue!),
+                    ),
+                  if (!live && onSeekStepChanged != null)
+                    ListTile(
+                      leading: const Icon(Icons.av_timer_rounded),
+                      title: const Text('快进快退步长'),
+                      subtitle: Text('当前 $seekStepSeconds 秒'),
+                      onTap: () => open(() => _showSeekStepSheet(context)),
+                    ),
+                  if (!live && onSkipOffsets != null)
+                    ListTile(
+                      leading: const Icon(Icons.cut_outlined),
+                      title: const Text('片头片尾'),
+                      subtitle: Text(
+                        skipIntroSeconds == 0 && skipOutroSeconds == 0
+                            ? '未设置，点按调整'
+                            : '片头 $skipIntroSeconds 秒 / 片尾 $skipOutroSeconds 秒',
+                      ),
+                      onTap: () => open(() => _showSkipOffsetsSheet(context)),
+                    ),
+                  if (!live && onSkipSilence != null)
+                    SwitchListTile(
+                      secondary: const Icon(Icons.volume_off_outlined),
+                      title: const Text('跳过静音'),
+                      subtitle: const Text('自动略过长时间无声片段'),
+                      value: skipSilence,
+                      onChanged: (bool value) => onSkipSilence!.call(value),
+                    ),
+                  _sheetSection(theme, '声音'),
+                  if (onVolume != null)
+                    ListTile(
+                      leading: const Icon(Icons.volume_up_rounded),
+                      title: const Text('音量'),
+                      subtitle: Text(
+                        '${volume.toStringAsFixed(1)} · 0.0–5.0，按书独立保存',
+                      ),
+                      onTap: () => open(() => _showVolumeSheet(context)),
+                    ),
+                  if (onAudioEffect != null)
+                    ListTile(
+                      leading: const Icon(Icons.equalizer_rounded),
+                      title: Text(
+                        '音效 · ${audioEffectPresetFor(audioEffect).label}',
+                      ),
+                      subtitle: Text(audioEffectStatusText),
+                      onTap: () => open(() => _showAudioEffectSheet(context)),
+                    ),
+                  _sheetSection(theme, '其他'),
+                  if (onNotificationLayout != null)
+                    ListTile(
+                      leading: const Icon(Icons.notifications_outlined),
+                      title: const Text('通知栏布局'),
+                      subtitle: Text(
+                        _notificationLayoutLabel(notificationLayout),
+                      ),
+                      onTap: () => open(() => _showNotificationSheet(context)),
+                    ),
+                  ListTile(
+                    leading: const Icon(Icons.bedtime_outlined),
+                    title: const Text('定时关闭'),
+                    subtitle: Text(sleepText.isEmpty ? '未开启' : sleepText),
+                    onTap: () => open(() => _showSleepSheet(context)),
+                  ),
+                  if (onOpenTranscript != null)
+                    ListTile(
+                      leading: const Icon(Icons.lyrics_outlined),
+                      title: const Text('章节文稿'),
+                      subtitle: const Text('跟随播放、搜索、跳转或导入字幕'),
+                      onTap: () => open(onOpenTranscript!),
+                    ),
+                  if (onCache != null && !live)
+                    ListTile(
+                      leading: const Icon(Icons.download_done_rounded),
+                      title: const Text('缓存'),
+                      subtitle: const Text('选择要缓存到本地的集数'),
+                      onTap: () => open(onCache!),
+                    ),
+                  if (onOpenCachePage != null)
+                    ListTile(
+                      leading: const Icon(Icons.download_for_offline_outlined),
+                      title: const Text('缓存管理'),
+                      onTap: () => open(onOpenCachePage!),
+                    ),
+                  if (book.sourceUrl.isNotEmpty && onOpenSource != null)
+                    ListTile(
+                      leading: const Icon(Icons.open_in_new_rounded),
+                      title: const Text('打开来源页面'),
+                      subtitle: const Text('在浏览器里查看原始页面'),
+                      onTap: () => open(onOpenSource!),
+                    ),
+                ],
+              ),
+            ),
+          ),
+        );
+      },
     );
   }
 

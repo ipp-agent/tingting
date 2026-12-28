@@ -86,8 +86,11 @@ Future<void> _pumpScreen(
   AppController controller,
   Widget home, {
   bool dark = false,
+  Size size = _screen,
+  EdgeInsets safeArea = const EdgeInsets.only(top: 47, bottom: 34),
+  bool settle = true,
 }) async {
-  tester.view.physicalSize = Size(_screen.width * 2, _screen.height * 2);
+  tester.view.physicalSize = Size(size.width * 2, size.height * 2);
   tester.view.devicePixelRatio = 2;
   addTearDown(tester.view.resetPhysicalSize);
   addTearDown(tester.view.resetDevicePixelRatio);
@@ -102,10 +105,8 @@ Future<void> _pumpScreen(
         themeMode: dark ? ThemeMode.dark : ThemeMode.light,
         home: Builder(
           builder: (BuildContext context) => MediaQuery(
-            data: MediaQuery.of(context).copyWith(
-              padding: const EdgeInsets.only(top: 47, bottom: 34),
-              viewPadding: const EdgeInsets.only(top: 47, bottom: 34),
-            ),
+            data: MediaQuery.of(context)
+                .copyWith(padding: safeArea, viewPadding: safeArea),
             child: home,
           ),
         ),
@@ -114,7 +115,8 @@ Future<void> _pumpScreen(
   );
   await tester.pump();
   await tester.pump(const Duration(milliseconds: 300));
-  await tester.pumpAndSettle();
+  // 黑胶外观一直在转，等不到静止帧。
+  if (settle) await tester.pumpAndSettle();
 }
 
 /// 收藏 / 历史是嵌在 HomePage 里的 Tab 内容，单独截图时补一层 Scaffold。
@@ -259,5 +261,82 @@ void main() {
     final AppController controller = await _controller();
     await _pumpScreen(tester, controller, const SettingsPage());
     await _expectScreen(tester, '12-settings-light.png');
+  });
+
+  /// 一屏放得下：封面按剩余高度算，三档屏幕上的常用外观都不该需要滚动。
+  testWidgets('播放页在三档屏幕上不用滚动', (WidgetTester tester) async {
+    const List<({Size size, EdgeInsets safeArea})>
+    screens = <({Size size, EdgeInsets safeArea})>[
+      (size: Size(360, 640), safeArea: EdgeInsets.only(top: 24, bottom: 16)),
+      (size: Size(390, 844), safeArea: EdgeInsets.only(top: 47, bottom: 34)),
+      (size: Size(320, 568), safeArea: EdgeInsets.only(top: 20)),
+    ];
+    for (final ({Size size, EdgeInsets safeArea}) screen in screens) {
+      for (final String appearance in <String>[
+        'classic',
+        'immersive',
+        'vinyl',
+        'minimal',
+      ]) {
+        final AppController controller = await _controller();
+        await controller.setPlayerAppearance(appearance);
+        await _pumpScreen(
+          tester,
+          controller,
+          const PlayerPage(),
+          size: screen.size,
+          safeArea: screen.safeArea,
+          settle: appearance != 'vinyl',
+        );
+        final String label =
+            '$appearance ${screen.size.width}×'
+            '${screen.size.height}';
+        expect(tester.takeException(), isNull, reason: label);
+        final ScrollableState scrollable = tester.state<ScrollableState>(
+          find.descendant(
+            of: find.byType(SingleChildScrollView),
+            matching: find.byType(Scrollable),
+          ),
+        );
+        final ScrollPosition position = scrollable.position;
+        expect(position.maxScrollExtent, 0, reason: label);
+        controller.dispose();
+      }
+    }
+  });
+
+  /// 直播没有进度条和缓存，同样要一屏放得下。
+  testWidgets('直播页在三档屏幕上不用滚动', (WidgetTester tester) async {
+    const List<({Size size, EdgeInsets safeArea})>
+    screens = <({Size size, EdgeInsets safeArea})>[
+      (size: Size(360, 640), safeArea: EdgeInsets.only(top: 24, bottom: 16)),
+      (size: Size(390, 844), safeArea: EdgeInsets.only(top: 47, bottom: 34)),
+      (size: Size(320, 568), safeArea: EdgeInsets.only(top: 20)),
+    ];
+    for (final ({Size size, EdgeInsets safeArea}) screen in screens) {
+      SharedPreferences.setMockInitialValues(<String, Object>{});
+      final AppController controller = await createDemoController();
+      loadDemoRadioPlayback(controller);
+      await _pumpScreen(
+        tester,
+        controller,
+        const PlayerPage(),
+        size: screen.size,
+        safeArea: screen.safeArea,
+      );
+      final String label =
+          'live ${screen.size.width}×'
+          '${screen.size.height}';
+      expect(tester.takeException(), isNull, reason: label);
+      expect(find.text('直播中 · 不支持拖动进度'), findsOneWidget, reason: label);
+      final ScrollableState scrollable = tester.state<ScrollableState>(
+        find.descendant(
+          of: find.byType(SingleChildScrollView),
+          matching: find.byType(Scrollable),
+        ),
+      );
+      expect(scrollable.position.maxScrollExtent, 0, reason: label);
+      controller.dispose();
+    }
   });
 }

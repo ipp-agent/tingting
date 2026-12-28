@@ -153,10 +153,12 @@ class ShunBaijiajiangtanSource extends ContentSource {
   static String _text(dynamic value) => value?.toString().trim() ?? '';
 
   static Map<String, dynamic> _map(dynamic value) =>
-      value is Map ? Map<String, dynamic>.from(value) : <String, dynamic>{};
+      value is Map<dynamic, dynamic>
+      ? Map<String, dynamic>.from(value)
+      : <String, dynamic>{};
 
   static List<Map<String, dynamic>> _list(dynamic value) {
     if (value is! List) return <Map<String, dynamic>>[];
-    return value.whereType<Map>().map(_map).toList();
+    return value.whereType<Map<dynamic, dynamic>>().map(_map).toList();
   }
 }

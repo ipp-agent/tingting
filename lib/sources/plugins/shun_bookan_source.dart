@@ -100,14 +100,15 @@ class ShunBookanSource extends ContentSource {
     final String query = keyword.trim();
     if (query.isEmpty) return <Book>[];
     final int targetPage = page < 1 ? 1 : page;
-    final List<Map<String, dynamic>> responses = await Future.wait(
-      <String>['book', 'album'].map((String type) async {
-        final Map<String, dynamic> json = await _http.getJson(
-          _searchUri(type, query, targetPage),
+    final List<List<Map<String, dynamic>>> responses =
+        await Future.wait<List<Map<String, dynamic>>>(
+          <String>['book', 'album'].map((String type) async {
+            final Map<String, dynamic> json = await _http.getJson(
+              _searchUri(type, query, targetPage),
+            );
+            return _items(_path(json, 'data.list'));
+          }),
         );
-        return _items(_path(json, 'data.list'));
-      }),
-    );
     return _books(
       responses.expand((List<Map<String, dynamic>> items) => items),
     );
@@ -120,14 +121,14 @@ class ShunBookanSource extends ContentSource {
       return catalog(category: categories.first, page: page);
     }
     final bool isBook = selected.startsWith('图书 · ');
-    final Map<String, int> categories = isBook
+    final Map<String, int> categoryMap = isBook
         ? _bookCategories
         : _albumCategories;
     final String categoryName = selected.replaceFirst(
       isBook ? '图书 · ' : '专辑 · ',
       '',
     );
-    final int? categoryId = categories[categoryName];
+    final int? categoryId = categoryMap[categoryName];
     if (categoryId == null) throw Exception('$name 不支持分类：$selected');
     final Map<String, dynamic> json = await _http.getJson(
       _listUri(isBook ? 'book' : 'album', categoryId, page < 1 ? 1 : page),
@@ -202,7 +203,7 @@ class ShunBookanSource extends ContentSource {
   static dynamic _path(dynamic value, String path) {
     dynamic current = value;
     for (final String segment in path.split('.')) {
-      if (current is Map) {
+      if (current is Map<dynamic, dynamic>) {
         current = current[segment];
       } else {
         return null;
@@ -214,9 +215,9 @@ class ShunBookanSource extends ContentSource {
   static List<Map<String, dynamic>> _items(dynamic value) {
     if (value is! List) return <Map<String, dynamic>>[];
     return value
-        .whereType<Map>()
+        .whereType<Map<dynamic, dynamic>>()
         .map(
-          (Map item) => item.map(
+          (Map<dynamic, dynamic> item) => item.map(
             (dynamic key, dynamic value) =>
                 MapEntry<String, dynamic>('$key', value),
           ),

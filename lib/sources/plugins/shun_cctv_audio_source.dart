@@ -1,5 +1,3 @@
-import 'package:html/parser.dart' show parse;
-
 import '../../models.dart';
 import '../../services/http_client.dart';
 import '../../services/text_utils.dart';

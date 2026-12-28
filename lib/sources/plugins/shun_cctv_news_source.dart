@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:html/parser.dart' as html_parser;
 import 'package:http/http.dart' as http;
 
@@ -313,11 +315,14 @@ class ShunCctvNewsSource extends ContentSource {
 
   static List<Map<String, dynamic>> _list(Object? value) {
     if (value is! List) return <Map<String, dynamic>>[];
-    return value.whereType<Map>().map(_map).toList(growable: false);
+    return value
+        .whereType<Map<dynamic, dynamic>>()
+        .map(_map)
+        .toList(growable: false);
   }
 
   static Map<String, dynamic> _map(Object? value) {
-    if (value is! Map) return <String, dynamic>{};
+    if (value is! Map<dynamic, dynamic>) return <String, dynamic>{};
     return value.map(
       (dynamic key, dynamic item) => MapEntry<String, dynamic>('$key', item),
     );
@@ -326,7 +331,7 @@ class ShunCctvNewsSource extends ContentSource {
   static dynamic _path(dynamic value, String path) {
     dynamic current = value;
     for (final String segment in path.split('.')) {
-      if (current is Map) {
+      if (current is Map<dynamic, dynamic>) {
         current = current[segment];
       } else {
         return null;
@@ -378,7 +383,7 @@ class ShunCctvNewsSource extends ContentSource {
   static String _string(Object? value) => value == null ? '' : '$value'.trim();
 
   static String _stripHtml(String value) =>
-      html_parser.parseFragment(value).text.trim();
+      html_parser.parseFragment(value).text?.trim() ?? '';
 
   static const String _searchReferer =
       'https://search.cctv.com/m/search.php?type=video';

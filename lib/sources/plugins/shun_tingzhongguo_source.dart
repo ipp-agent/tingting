@@ -109,7 +109,7 @@ class ShunTingZhongguoSource extends ContentSource {
       title: document.querySelector('h1')?.text.trim().isNotEmpty == true
           ? document.querySelector('h1')!.text.trim()
           : book.title,
-      author: _field(document, '作者'),
+      author: _field(document.body ?? document.documentElement!, '作者'),
       description:
           document.querySelector('p.leading-relaxed')?.text.trim() ??
           book.description,
@@ -139,10 +139,8 @@ class ShunTingZhongguoSource extends ContentSource {
     if (matchAudio == null) {
       throw Exception('$name 播放页没有公开音频地址，当前无法播放此章节');
     }
-    final String audioUrl = html_parser
-        .parseFragment(matchAudio.group(1)!)
-        .text
-        .trim();
+    final String audioUrl =
+        html_parser.parseFragment(matchAudio.group(1)!).text?.trim() ?? '';
     if (audioUrl.startsWith('lrts\$')) {
       return _resolveLrts(audioUrl);
     }
@@ -174,7 +172,7 @@ class ShunTingZhongguoSource extends ContentSource {
     final Map<String, dynamic> response = await _http.getJson(uri);
     final dynamic list = response['list'];
     final dynamic first = list is List && list.isNotEmpty ? list.first : null;
-    final dynamic path = first is Map ? first['path'] : null;
+    final dynamic path = first is Map<dynamic, dynamic> ? first['path'] : null;
     final Uri? audio = Uri.tryParse(path?.toString() ?? '');
     if (audio == null ||
         (audio.scheme != 'http' && audio.scheme != 'https') ||

@@ -197,7 +197,7 @@ class ShunYuntuSource extends ContentSource {
     if (response.statusCode < 200 || response.statusCode >= 300) {
       throw Exception('HTTP ${response.statusCode}: ${uri.host}');
     }
-    final dynamic value = await _http.decodeBody(
+    final String value = await _http.decodeBody(
       response.bodyBytes,
       contentType: response.headers['content-type'],
     );
@@ -209,7 +209,7 @@ class ShunYuntuSource extends ContentSource {
   }
 
   static Map<String, dynamic> _map(Object? value) {
-    if (value is! Map) return <String, dynamic>{};
+    if (value is! Map<dynamic, dynamic>) return <String, dynamic>{};
     return value.map(
       (dynamic key, dynamic item) => MapEntry<String, dynamic>('$key', item),
     );
@@ -217,7 +217,10 @@ class ShunYuntuSource extends ContentSource {
 
   static List<Map<String, dynamic>> _list(Object? value) {
     if (value is! List) return <Map<String, dynamic>>[];
-    return value.whereType<Map>().map(_map).toList(growable: false);
+    return value
+        .whereType<Map<dynamic, dynamic>>()
+        .map(_map)
+        .toList(growable: false);
   }
 
   static String _string(Object? value) => value == null ? '' : '$value'.trim();

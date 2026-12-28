@@ -25,8 +25,7 @@ class ShunCctvNewsSource extends ContentSource {
   String get name => '新闻联播';
 
   @override
-  String get description =>
-      '央视《新闻联播》按日期、月份浏览与搜索；播放节目视频的声音流。';
+  String get description => '央视《新闻联播》按日期、月份浏览与搜索；播放节目视频的声音流。';
 
   @override
   String get group => '听书';
@@ -76,25 +75,23 @@ class ShunCctvNewsSource extends ContentSource {
           ? <Book>[]
           : <Book>[_dayBook(date, isMonth: date.length == 6)];
     }
-    final Uri uri = Uri.parse(
-      'https://search.cctv.com/m/if3g_search.php',
-    ).replace(
-      queryParameters: <String, String>{
-        'page': '${page < 1 ? 1 : page}',
-        'qtext': '新闻联播 $query',
-        'type': 'video',
-        'sort': 'DATE',
-        'pageSize': '20',
-        'channel': '',
-      },
-    );
+    final Uri uri = Uri.parse('https://search.cctv.com/m/if3g_search.php')
+        .replace(
+          queryParameters: <String, String>{
+            'page': '${page < 1 ? 1 : page}',
+            'qtext': '新闻联播 $query',
+            'type': 'video',
+            'sort': 'DATE',
+            'pageSize': '20',
+            'channel': '',
+          },
+        );
     final Map<String, dynamic> json = await _json(uri, _searchReferer);
     final Map<String, Book> byDay = <String, Book>{};
     for (final Map<String, dynamic> item in _list(json['list'])) {
       final String link = _string(item['PAGELINK']);
-      final Match? match = RegExp(
-        r'/(20\d{2})/(\d{2})/(\d{2})/VIDE',
-      ).firstMatch(link);
+      final Match? match = RegExp(r'/(20\d{2})/(\d{2})/(\d{2})/VIDE')
+          .firstMatch(link);
       if (match == null) continue;
       final String day = '${match.group(1)}${match.group(2)}${match.group(3)}';
       final String title = _stripHtml(_string(item['DRETITLE']));
@@ -124,9 +121,7 @@ class ShunCctvNewsSource extends ContentSource {
 
   @override
   Future<List<Book>> catalog({String category = '', int page = 1}) async {
-    final String selected = category.trim().isEmpty
-        ? '最近'
-        : category.trim();
+    final String selected = category.trim().isEmpty ? '最近' : category.trim();
     final int targetPage = page < 1 ? 1 : page;
     if (selected == '最近') {
       final Map<String, dynamic> json = await _json(
@@ -150,9 +145,8 @@ class ShunCctvNewsSource extends ContentSource {
 
   @override
   Future<Book> detail(Book book) async {
-    final Match? match = RegExp(r'[?&]([dm])=(\d{6,8})').firstMatch(
-      book.sourceUrl,
-    );
+    final Match? match = RegExp(r'[?&]([dm])=(\d{6,8})')
+        .firstMatch(book.sourceUrl);
     final String day = match?.group(2) ?? book.rawId;
     final bool isMonth = match?.group(1) == 'm' || day.length == 6;
     final Map<String, dynamic> json = await _json(
@@ -178,7 +172,8 @@ class ShunCctvNewsSource extends ContentSource {
           chapters.add(
             Chapter(
               id: _string(entry.value['guid']),
-              title: '${int.parse(entry.key.substring(4, 6))} 月 '
+              title:
+                  '${int.parse(entry.key.substring(4, 6))} 月 '
                   '${int.parse(entry.key.substring(6, 8))} 日',
               url: '$_page?guid=${_string(entry.value['guid'])}',
             ),
@@ -288,7 +283,8 @@ class ShunCctvNewsSource extends ContentSource {
     for (final Map<String, dynamic> video in videos) {
       final String day = _videoDay(video);
       if (day.isEmpty || !_isFull(_string(video['title']))) continue;
-      if (!result.containsKey(day) || _isRerun(result[day]!) && !_isRerun(video)) {
+      if (!result.containsKey(day) ||
+          _isRerun(result[day]!) && !_isRerun(video)) {
         result[day] = video;
       }
     }

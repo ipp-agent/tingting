@@ -7,10 +7,11 @@ import 'package:tingshu_app/models.dart';
 import 'package:tingshu_app/services/http_client.dart';
 import 'package:tingshu_app/sources/plugins/shun_cctv_audio_source.dart';
 
-http.Response _json(Map<String, dynamic> value) =>
-    http.Response(jsonEncode(value), 200, headers: <String, String>{
-      'content-type': 'application/json; charset=utf-8',
-    });
+http.Response _json(Map<String, dynamic> value) => http.Response(
+  jsonEncode(value),
+  200,
+  headers: <String, String>{'content-type': 'application/json; charset=utf-8'},
+);
 
 void main() {
   test('央视听音搜索、目录、专辑详情和 HLS 播放串联可用', () async {

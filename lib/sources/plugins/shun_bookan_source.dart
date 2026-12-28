@@ -75,27 +75,25 @@ class ShunBookanSource extends ContentSource {
     ..._albumCategories.keys.map((String value) => '专辑 · $value'),
   ];
 
-  Uri _listUri(String type, int category, int page) => Uri.parse(
-    '$_api/voice/$type/list',
-  ).replace(
-    queryParameters: <String, String>{
-      'instance_id': _instance,
-      'page': '$page',
-      'category_id': '$category',
-      'num': '24',
-    },
-  );
+  Uri _listUri(String type, int category, int page) =>
+      Uri.parse('$_api/voice/$type/list').replace(
+        queryParameters: <String, String>{
+          'instance_id': _instance,
+          'page': '$page',
+          'category_id': '$category',
+          'num': '24',
+        },
+      );
 
-  Uri _searchUri(String type, String keyword, int page) => Uri.parse(
-    'https://es.bookan.com.cn/api/v3/voice/$type',
-  ).replace(
-    queryParameters: <String, String>{
-      'instanceId': _instance,
-      'keyword': keyword,
-      'pageNum': '$page',
-      'limitNum': '20',
-    },
-  );
+  Uri _searchUri(String type, String keyword, int page) =>
+      Uri.parse('https://es.bookan.com.cn/api/v3/voice/$type').replace(
+        queryParameters: <String, String>{
+          'instanceId': _instance,
+          'keyword': keyword,
+          'pageNum': '$page',
+          'limitNum': '20',
+        },
+      );
 
   @override
   Future<List<Book>> search(String keyword, {int page = 1}) async {
@@ -110,7 +108,9 @@ class ShunBookanSource extends ContentSource {
         return _items(_path(json, 'data.list'));
       }),
     );
-    return _books(responses.expand((List<Map<String, dynamic>> items) => items));
+    return _books(
+      responses.expand((List<Map<String, dynamic>> items) => items),
+    );
   }
 
   @override
@@ -137,9 +137,7 @@ class ShunBookanSource extends ContentSource {
 
   @override
   Future<Book> detail(Book book) async {
-    final String bookId = book.sourceUrl.isEmpty
-        ? book.rawId
-        : book.sourceUrl;
+    final String bookId = book.sourceUrl.isEmpty ? book.rawId : book.sourceUrl;
     final List<Chapter> chapters = <Chapter>[];
     int page = 1;
     int lastPage = 1;
@@ -159,13 +157,7 @@ class ShunBookanSource extends ContentSource {
         final String title = _string(item['title']);
         final String audioUrl = _string(item['file']);
         if (title.isEmpty || audioUrl.isEmpty) continue;
-        chapters.add(
-          Chapter(
-            id: audioUrl,
-            title: title,
-            url: audioUrl,
-          ),
-        );
+        chapters.add(Chapter(id: audioUrl, title: title, url: audioUrl));
       }
       page++;
     } while (page <= lastPage);
@@ -221,11 +213,15 @@ class ShunBookanSource extends ContentSource {
 
   static List<Map<String, dynamic>> _items(dynamic value) {
     if (value is! List) return <Map<String, dynamic>>[];
-    return value.whereType<Map>().map(
-      (Map item) => item.map(
-        (dynamic key, dynamic value) => MapEntry<String, dynamic>('$key', value),
-      ),
-    ).toList();
+    return value
+        .whereType<Map>()
+        .map(
+          (Map item) => item.map(
+            (dynamic key, dynamic value) =>
+                MapEntry<String, dynamic>('$key', value),
+          ),
+        )
+        .toList();
   }
 
   static String _string(Object? value) => value == null ? '' : '$value'.trim();

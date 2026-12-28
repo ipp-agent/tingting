@@ -13,8 +13,7 @@ class ShunCctvAudioSource extends ContentSource {
   static const String _site = 'https://tv.cctv.com';
   static const String _listApi =
       'https://api.cntv.cn/newVideoset/getVideoAlbumListByPageIdTvty';
-  static const String _searchApi =
-      'https://search.cctv.com/m/if3g_search.php';
+  static const String _searchApi = 'https://search.cctv.com/m/if3g_search.php';
   static const String _service = 'https://api.cntv.cn';
   final AppHttpClient _http;
 
@@ -25,8 +24,7 @@ class ShunCctvAudioSource extends ContentSource {
   String get name => '央视听音';
 
   @override
-  String get description =>
-      '央视网“听音”专辑与节目；播放节目视频的音频流，可能受版权限制。';
+  String get description => '央视网“听音”专辑与节目；播放节目视频的音频流，可能受版权限制。';
 
   @override
   String get group => '听书';
@@ -169,11 +167,10 @@ class ShunCctvAudioSource extends ContentSource {
       uri,
       extraHeaders: _headers,
     );
-    return _list(json, 'data.list')
-        .whereType<Map<dynamic, dynamic>>()
-        .map(_book)
-        .whereType<Book>()
-        .toList();
+    return _list(
+      json,
+      'data.list',
+    ).whereType<Map<dynamic, dynamic>>().map(_book).whereType<Book>().toList();
   }
 
   @override
@@ -237,9 +234,8 @@ class ShunCctvAudioSource extends ContentSource {
 
   @override
   Future<Playable> resolve(Book book, Chapter chapter) async {
-    final Match? match = RegExp(
-      r'[?&]guid=([0-9a-fA-F]+)',
-    ).firstMatch(chapter.url ?? '');
+    final Match? match = RegExp(r'[?&]guid=([0-9a-fA-F]+)')
+        .firstMatch(chapter.url ?? '');
     if (match == null) throw Exception('无法识别央视听音节目地址');
     final Map<String, dynamic> json = await _http.getJson(
       Uri.parse(

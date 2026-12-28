@@ -37,8 +37,7 @@ class ShunNeteasePodcastSource extends ContentSource {
   String get name => '网易云播客';
 
   @override
-  String get description =>
-      '网易云播客公开目录、搜索与免费节目播放；会员或付费节目需要账号，目前仅支持公开内容。';
+  String get description => '网易云播客公开目录、搜索与免费节目播放；会员或付费节目需要账号，目前仅支持公开内容。';
 
   @override
   String get group => '播客';
@@ -114,9 +113,9 @@ class ShunNeteasePodcastSource extends ContentSource {
 
   @override
   Future<Book> detail(Book book) async {
-    final String radioId = _radioId(
-      book.sourceUrl.isEmpty ? book.rawId : book.sourceUrl,
-    ) ?? (throw Exception('$name 播客地址无效'));
+    final String radioId =
+        _radioId(book.sourceUrl.isEmpty ? book.rawId : book.sourceUrl) ??
+        (throw Exception('$name 播客地址无效'));
     final Map<String, dynamic> radioResponse = await _api(
       '/djradio/get',
       <String, String>{'id': radioId},
@@ -190,9 +189,7 @@ class ShunNeteasePodcastSource extends ContentSource {
       final bool restricted =
           _integer(song['fee']) > 0 || _integer(song['code']) == 404;
       throw Exception(
-        restricted
-            ? '$name 这一期需要会员或购买后才能听'
-            : '$name 没有返回可播放音频，可能没有版权',
+        restricted ? '$name 这一期需要会员或购买后才能听' : '$name 没有返回可播放音频，可能没有版权',
       );
     }
     return Playable(
@@ -229,9 +226,8 @@ class ShunNeteasePodcastSource extends ContentSource {
     String path,
     Map<String, String> parameters,
   ) async {
-    final Uri uri = Uri.parse('$_site/api$path').replace(
-      queryParameters: parameters,
-    );
+    final Uri uri = Uri.parse('$_site/api$path')
+        .replace(queryParameters: parameters);
     final Map<String, dynamic> response = await _http.getJson(
       uri,
       extraHeaders: <String, String>{
@@ -245,7 +241,11 @@ class ShunNeteasePodcastSource extends ContentSource {
           ? _string(response['message'])
           : _string(response['msg']);
       throw Exception(
-        '$name：${code == 301 ? '接口要求登录' : message.isEmpty ? '接口错误 $code' : message}',
+        '$name：${code == 301
+            ? '接口要求登录'
+            : message.isEmpty
+            ? '接口错误 $code'
+            : message}',
       );
     }
     return response;
@@ -266,7 +266,9 @@ class ShunNeteasePodcastSource extends ContentSource {
 
   static String _cover(String url) {
     if (url.isEmpty) return '';
-    final Uri? uri = Uri.tryParse(url.replaceFirst(RegExp(r'^http:'), 'https:'));
+    final Uri? uri = Uri.tryParse(
+      url.replaceFirst(RegExp(r'^http:'), 'https:'),
+    );
     if (uri == null) return url;
     return uri
         .replace(queryParameters: <String, String>{'param': '300y300'})

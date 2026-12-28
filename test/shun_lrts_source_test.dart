@@ -71,9 +71,7 @@ void main() {
             expect(request.url.queryParameters['sections'], '[1]');
             return _json(<String, dynamic>{
               'list': <Map<String, String>>[
-                <String, String>{
-                  'path': 'https://media.example/free.mp3',
-                },
+                <String, String>{'path': 'https://media.example/free.mp3'},
               ],
             });
           }
@@ -84,9 +82,7 @@ void main() {
 
     final Book found = (await source.search('测试')).single;
     expect(found.title, '测试有声书');
-    final Book imported = (await source.importLink(
-      'https://m.lrts.me?123',
-    ))!;
+    final Book imported = (await source.importLink('https://m.lrts.me?123'))!;
     expect(imported.rawId, '123');
 
     final Book detail = await source.detail(found);

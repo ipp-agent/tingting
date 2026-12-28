@@ -11,7 +11,8 @@ class ShunBaijiajiangtanSource extends ContentSource {
   static const String _site = 'https://tv.cctv.com';
   static const String _page = '$_site/lm/bjjt/index.shtml';
   static const String _topic = 'TOPC1451557052519584';
-  static const String _api = 'https://api.cntv.cn/NewVideo/getVideoListByColumn';
+  static const String _api =
+      'https://api.cntv.cn/NewVideo/getVideoListByColumn';
   static const int _firstYear = 2009;
 
   final AppHttpClient _http;
@@ -24,8 +25,7 @@ class ShunBaijiajiangtanSource extends ContentSource {
   String get name => '百家讲坛';
 
   @override
-  String get description =>
-      'CCTV-10 百家讲坛按年份浏览节目；每期单独列为一本，播放央视视频音轨。';
+  String get description => 'CCTV-10 百家讲坛按年份浏览节目；每期单独列为一本，播放央视视频音轨。';
 
   @override
   String get group => '听书';
@@ -47,7 +47,8 @@ class ShunBaijiajiangtanSource extends ContentSource {
 
   @override
   Future<List<Book>> catalog({String category = '', int page = 1}) async {
-    final int year = int.tryParse(
+    final int year =
+        int.tryParse(
           category.trim().isEmpty ? categories.first : category.trim(),
         ) ??
         -1;
@@ -101,11 +102,7 @@ class ShunBaijiajiangtanSource extends ContentSource {
     final String title = book.title.isEmpty ? '百家讲坛节目' : book.title;
     return book.copyWith(
       chapters: <Chapter>[
-        Chapter(
-          id: guid,
-          title: title,
-          url: '$_page?guid=$guid',
-        ),
+        Chapter(id: guid, title: title, url: '$_page?guid=$guid'),
       ],
     );
   }
@@ -147,7 +144,8 @@ class ShunBaijiajiangtanSource extends ContentSource {
   }
 
   static int _minutes(dynamic value) {
-    final Match? match = RegExp(r'^(\d+):(\d+):(\d+)$').firstMatch(_text(value));
+    final Match? match = RegExp(r'^(\d+):(\d+):(\d+)$')
+        .firstMatch(_text(value));
     if (match == null) return 0;
     return int.parse(match.group(1)!) * 60 + int.parse(match.group(2)!);
   }

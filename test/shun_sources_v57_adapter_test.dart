@@ -13,7 +13,8 @@ PluginPackage _package({
   final List<PluginScript> scripts = <PluginScript>[
     const PluginScript(
       path: 'api.js',
-      code: "registerSource({id: 'c893546d95f84db194046bd8de5dbcbb'}, "
+      code:
+          "registerSource({id: 'c893546d95f84db194046bd8de5dbcbb'}, "
           "{id: 'f5b0d8e27a3c4169b4e2c70d9a61f8b3'}, "
           "{id: '6e2f9a8c41b74d0e9c35a7d1f08b6e42'}, "
           "{id: 'c98a21452583434da5cfef8be16b71d6'}, "
@@ -37,7 +38,8 @@ PluginPackage _package({
     ),
     const PluginScript(
       path: 'cms.js',
-      code: "registerSource({id: 'd87f1316fa2e41a299074e2b0c086a17'}, "
+      code:
+          "registerSource({id: 'd87f1316fa2e41a299074e2b0c086a17'}, "
           "{id: 'c3c5bdc9145c4200a38e9a3558861e98'}, "
           "{id: 'f04408546017411c890d4d72325a67ec'}, "
           "{id: '63a4f98615394edea416ba5fd15b569d'}, "
@@ -50,7 +52,8 @@ PluginPackage _package({
     ),
     const PluginScript(
       path: 'radio.js',
-      code: "registerSource({id: 'c5a8e1f27b3d4c90a6e4d82f1b7c3e59'}, "
+      code:
+          "registerSource({id: 'c5a8e1f27b3d4c90a6e4d82f1b7c3e59'}, "
           "{id: '564dc6f02740417b99ec2876d5463a71'});",
     ),
     const PluginScript(
@@ -62,18 +65,19 @@ PluginPackage _package({
         path: 'ytysxs.js',
         code: "registerSource({id: '83a7db674cf84d38b4a75806a4eb86d2'});",
       ),
-      const PluginScript(
-        path: 'zblog.js',
-        code: "registerSource({id: 'a20ead64890d4b1b8fd2a6e5d7b21d43'});",
-      ),
-      const PluginScript(
-        path: 'sites.js',
-        code: "registerSource({id: 'accbef4f823c4cc9ae76ba24688c67f6'}, "
-            "{id: '405d26b44ad24b25a450ede64bac682f'}, "
-            "{id: 'f2b9d4a61c7e48f3a5d08e3b7c1a9d54'}, "
-            "{id: 'c9e4f7a20b6d4183a7f5d02e8b3c6a19'}, "
-            "{id: '966475a6c66a47408449a6cfa7696fb0'});",
-      ),
+    const PluginScript(
+      path: 'zblog.js',
+      code: "registerSource({id: 'a20ead64890d4b1b8fd2a6e5d7b21d43'});",
+    ),
+    const PluginScript(
+      path: 'sites.js',
+      code:
+          "registerSource({id: 'accbef4f823c4cc9ae76ba24688c67f6'}, "
+          "{id: '405d26b44ad24b25a450ede64bac682f'}, "
+          "{id: 'f2b9d4a61c7e48f3a5d08e3b7c1a9d54'}, "
+          "{id: 'c9e4f7a20b6d4183a7f5d02e8b3c6a19'}, "
+          "{id: '966475a6c66a47408449a6cfa7696fb0'});",
+    ),
   ];
   return PluginPackage(
     manifest: PluginManifest(
@@ -165,9 +169,6 @@ void main() {
       ShunSourcesV57Adapter.adapt(_package(includeXimalaya: false)),
       isNull,
     );
-    expect(
-      ShunSourcesV57Adapter.adapt(_package(includeYtysxs: false)),
-      isNull,
-    );
+    expect(ShunSourcesV57Adapter.adapt(_package(includeYtysxs: false)), isNull);
   });
 }

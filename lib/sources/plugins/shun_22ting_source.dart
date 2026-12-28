@@ -21,8 +21,7 @@ class Shun22TingSource extends ContentSource {
   String get name => '一夜幻听';
 
   @override
-  String get description =>
-      '有声书搜索与播放；站点可能要求人工验证码，遇到验证页时暂不能继续。';
+  String get description => '有声书搜索与播放；站点可能要求人工验证码，遇到验证页时暂不能继续。';
 
   @override
   String get group => '听书';
@@ -84,7 +83,9 @@ class Shun22TingSource extends ContentSource {
       if (!seen.add(bookUri.toString())) continue;
       final String image =
           item.querySelector('.clearfix > a > span > img')?.attributes['src'] ??
-          item.querySelector('.clearfix > a > .img-box > img')?.attributes['src'] ??
+          item
+              .querySelector('.clearfix > a > .img-box > img')
+              ?.attributes['src'] ??
           '';
       books.add(
         Book.create(
@@ -158,9 +159,8 @@ class Shun22TingSource extends ContentSource {
   Future<Playable> resolve(Book book, Chapter chapter) async {
     final Uri uri = Uri.parse(chapter.url ?? '');
     final String html = await _get(uri);
-    final Match? match = RegExp(
-      r'''var\s+now\s*=\s*['"]([^'"]+)['"]''',
-    ).firstMatch(html);
+    final Match? match = RegExp(r'''var\s+now\s*=\s*['"]([^'"]+)['"]''')
+        .firstMatch(html);
     String audioUrl = '';
     if (match != null) {
       final String escaped = match.group(1)!;
@@ -192,9 +192,6 @@ class Shun22TingSource extends ContentSource {
   }
 
   Future<String> _get(Uri uri) async {
-    return _http.getText(
-      uri,
-      extraHeaders: <String, String>{'Referer': _site},
-    );
+    return _http.getText(uri, extraHeaders: <String, String>{'Referer': _site});
   }
 }

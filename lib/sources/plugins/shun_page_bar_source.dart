@@ -131,9 +131,7 @@ class ShunPageBarSource extends ContentSource {
   @override
   Future<List<Book>> catalog({String category = '', int page = 1}) async {
     final String path = categoryPaths[category.trim()] ?? '';
-    if (category.trim().isNotEmpty &&
-        category.trim() != '首页' &&
-        path.isEmpty) {
+    if (category.trim().isNotEmpty && category.trim() != '首页' && path.isEmpty) {
       throw Exception('$name 不支持分类：${category.trim()}');
     }
     Uri uri = Uri.parse(path.isEmpty ? site : '$site$path');
@@ -200,9 +198,8 @@ class ShunPageBarSource extends ContentSource {
       uri,
       extraHeaders: _headers(referer: book.sourceUrl),
     );
-    final Match? match = RegExp(
-      r'''var\s+now\s*=\s*["']([^"']+)["']''',
-    ).firstMatch(html);
+    final Match? match = RegExp(r'''var\s+now\s*=\s*["']([^"']+)["']''')
+        .firstMatch(html);
     String audioUrl = '';
     if (match != null) {
       final String escaped = match.group(1)!;

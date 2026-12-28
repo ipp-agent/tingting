@@ -70,8 +70,7 @@ class ShunPingshu5Source extends ContentSource {
           rawId: bookUri.toString(),
           title: title,
           coverUrl: image.isEmpty ? '' : uri.resolve(image).toString(),
-          description:
-              item.querySelector('.caption > span')?.text.trim() ?? '',
+          description: item.querySelector('.caption > span')?.text.trim() ?? '',
           sourceUrl: bookUri.toString(),
           category: categoryName,
         ),
@@ -123,9 +122,6 @@ class ShunPingshu5Source extends ContentSource {
   }
 
   Future<String> _get(Uri uri) async {
-    return _http.getText(
-      uri,
-      extraHeaders: <String, String>{'Referer': _site},
-    );
+    return _http.getText(uri, extraHeaders: <String, String>{'Referer': _site});
   }
 }

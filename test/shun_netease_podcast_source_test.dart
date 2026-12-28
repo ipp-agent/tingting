@@ -39,10 +39,7 @@ void main() {
               'code': 200,
               'result': <String, dynamic>{
                 'djRadios': <Map<String, dynamic>>[
-                  <String, dynamic>{
-                    'id': '5678',
-                    'name': '搜索播客',
-                  },
+                  <String, dynamic>{'id': '5678', 'name': '搜索播客'},
                 ],
               },
             });

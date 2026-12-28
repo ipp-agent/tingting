@@ -12,8 +12,7 @@ class ShunShuyinFmSource extends ContentSource {
 
   static const String _site = 'https://m.mekui.com';
   static const String _api = '$_site/ecmsapi/index.php';
-  static const String _key =
-      '056a308c515e16b2fe5a5c631319339cbc60a8ee0e03d016';
+  static const String _key = '056a308c515e16b2fe5a5c631319339cbc60a8ee0e03d016';
   static const int _pageSize = 500;
 
   final AppHttpClient _http;
@@ -101,9 +100,7 @@ class ShunShuyinFmSource extends ContentSource {
         }),
       );
       _checkResponse(next);
-      chapters.addAll(
-        _chapters(key, _map(next['data'])['moielist']),
-      );
+      chapters.addAll(_chapters(key, _map(next['data'])['moielist']));
     }
     return book.copyWith(
       title: _string(detail['title']).isEmpty
@@ -166,24 +163,27 @@ class ShunShuyinFmSource extends ContentSource {
   }
 
   List<Chapter> _chapters(_BookKey key, dynamic value) {
-    return _list(value).map((Map<String, dynamic> item) {
-      final String chapterId = _string(item['id']);
-      if (chapterId.isEmpty) return null;
-      final String chapterUrl =
-          '$_site/audio/${key.classId}-${key.id}-$chapterId.html';
-      final bool free =
-          _integer(item['control']) == 0 &&
-          _integer(item['level']) == 0 &&
-          _integer(item['ofen']) == 0;
-      return Chapter(
-        id: chapterUrl,
-        title: _string(item['title']).trim().isEmpty
-            ? '第 $chapterId 集'
-            : _string(item['title']).trim(),
-        url: chapterUrl,
-        extra: <String, dynamic>{'isFree': free},
-      );
-    }).whereType<Chapter>().toList();
+    return _list(value)
+        .map((Map<String, dynamic> item) {
+          final String chapterId = _string(item['id']);
+          if (chapterId.isEmpty) return null;
+          final String chapterUrl =
+              '$_site/audio/${key.classId}-${key.id}-$chapterId.html';
+          final bool free =
+              _integer(item['control']) == 0 &&
+              _integer(item['level']) == 0 &&
+              _integer(item['ofen']) == 0;
+          return Chapter(
+            id: chapterUrl,
+            title: _string(item['title']).trim().isEmpty
+                ? '第 $chapterId 集'
+                : _string(item['title']).trim(),
+            url: chapterUrl,
+            extra: <String, dynamic>{'isFree': free},
+          );
+        })
+        .whereType<Chapter>()
+        .toList();
   }
 
   Book? _book(Map<String, dynamic> item) {
@@ -226,10 +226,8 @@ class ShunShuyinFmSource extends ContentSource {
     return response;
   }
 
-  Future<Map<String, dynamic>> _json(Uri uri) => _http.getJson(
-    uri,
-    extraHeaders: <String, String>{'Referer': '$_site/'},
-  );
+  Future<Map<String, dynamic>> _json(Uri uri) =>
+      _http.getJson(uri, extraHeaders: <String, String>{'Referer': '$_site/'});
 
   Uri _uri(Map<String, String> parameters) =>
       Uri.parse(_api).replace(queryParameters: parameters);

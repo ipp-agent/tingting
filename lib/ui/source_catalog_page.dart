@@ -165,8 +165,7 @@ class SourceCatalogPage extends StatelessWidget {
                 ),
               _label(context, '自有资源'),
               for (final ContentSource source in app.sources)
-                if (source.isPersonalResource)
-                  _basicTile(context, app, source),
+                if (source.isPersonalResource) _basicTile(context, app, source),
             ],
           );
         },
@@ -187,11 +186,7 @@ class SourceCatalogPage extends StatelessWidget {
     );
   }
 
-  Widget _ruleTile(
-    BuildContext context,
-    AppController app,
-    SourceRule rule,
-  ) {
+  Widget _ruleTile(BuildContext context, AppController app, SourceRule rule) {
     final ThemeData theme = Theme.of(context);
     final ColorScheme scheme = theme.colorScheme;
     final String sourceId = 'custom_${rule.id}';
@@ -279,9 +274,7 @@ class SourceCatalogPage extends StatelessWidget {
                 IconButton(
                   tooltip: loggedIn ? '退出登录' : '登录',
                   icon: Icon(
-                    loggedIn
-                        ? Icons.logout_outlined
-                        : Icons.login_rounded,
+                    loggedIn ? Icons.logout_outlined : Icons.login_rounded,
                   ),
                   onPressed: () => loggedIn
                       ? app.logout(source.id)

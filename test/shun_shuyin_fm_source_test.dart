@@ -42,10 +42,7 @@ void main() {
             return _json(<String, dynamic>{
               'code': 1,
               'data': <String, dynamic>{
-                'detail': <String, dynamic>{
-                  'title': '测试有声书',
-                  'moviesay': '简介',
-                },
+                'detail': <String, dynamic>{'title': '测试有声书', 'moviesay': '简介'},
               },
             });
           }

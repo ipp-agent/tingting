@@ -51,7 +51,10 @@ void main() {
     expect(book.title, '百家讲坛 测试节目');
     final Book detail = await source.detail(book);
     expect(detail.chapters.single.url, contains('guid=abcdef1234'));
-    final Playable playable = await source.resolve(detail, detail.chapters.single);
+    final Playable playable = await source.resolve(
+      detail,
+      detail.chapters.single,
+    );
     expect(playable.url, 'https://media.example/show.m3u8');
     expect(playable.mimeType, 'application/vnd.apple.mpegurl');
     expect(requests, hasLength(2));

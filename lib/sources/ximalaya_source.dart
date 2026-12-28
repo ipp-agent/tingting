@@ -18,10 +18,8 @@ import 'ximalaya_crypto.dart';
 /// 3. 两步都拿不到地址说明当前账号确实没有这一集的权限（会员专享 / 未购买），
 ///    给一句明说原因的提示，不做任何绕过。
 class XimalayaSource extends ContentSource {
-  XimalayaSource({
-    AppHttpClient? httpClient,
-    this.sourceId = 'ximalaya',
-  }) : _http = httpClient ?? AppHttpClient();
+  XimalayaSource({AppHttpClient? httpClient, this.sourceId = 'ximalaya'})
+    : _http = httpClient ?? AppHttpClient();
 
   final AppHttpClient _http;
   final String sourceId;

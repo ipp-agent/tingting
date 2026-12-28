@@ -63,10 +63,10 @@ void main() {
     expect(page.single.coverUrl, 'https://m.tingshuwang.cc/cover.jpg');
 
     final Book detail = await source.detail(page.single);
-    expect(
-      detail.chapters.map((Chapter chapter) => chapter.title),
-      <String>['第二回', '第十回'],
-    );
+    expect(detail.chapters.map((Chapter chapter) => chapter.title), <String>[
+      '第二回',
+      '第十回',
+    ]);
     final Playable playable = await source.resolve(
       detail,
       detail.chapters.first,

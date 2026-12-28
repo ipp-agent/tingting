@@ -45,8 +45,7 @@ class ShunXinliFmSource extends ContentSource {
   String get name => '心理FM';
 
   @override
-  String get description =>
-      '壹心理情感电台，可搜索节目、主播并按心情或场景浏览。';
+  String get description => '壹心理情感电台，可搜索节目、主播并按心情或场景浏览。';
 
   @override
   String get group => '电台';
@@ -68,14 +67,15 @@ class ShunXinliFmSource extends ContentSource {
     for (final (String name, String _) in _places) name,
   ];
 
-  static String _decode(String raw) => TextUtils.stripHtml(raw)
-      .replaceAll('&amp;', '&')
-      .replaceAll('&lt;', '<')
-      .replaceAll('&gt;', '>')
-      .replaceAll('&quot;', '"')
-      .replaceAll('&#39;', "'")
-      .replaceAll(RegExp(r'\s+'), ' ')
-      .trim();
+  static String _decode(String raw) =>
+      TextUtils.stripHtml(raw)
+          .replaceAll('&amp;', '&')
+          .replaceAll('&lt;', '<')
+          .replaceAll('&gt;', '>')
+          .replaceAll('&quot;', '"')
+          .replaceAll('&#39;', "'")
+          .replaceAll(RegExp(r'\s+'), ' ')
+          .trim();
 
   static String _pk(String url) =>
       RegExp(r'(?:pk=|/)(\d+)$').firstMatch(url)?.group(1) ?? '';
@@ -88,10 +88,7 @@ class ShunXinliFmSource extends ContentSource {
   };
 
   Future<String> _getText(String path) async {
-    final String text = await _http.getText(
-      _uri(path),
-      extraHeaders: _headers,
-    );
+    final String text = await _http.getText(_uri(path), extraHeaders: _headers);
     if (text.contains('renderData') && text.contains('arg1')) {
       throw Exception('心理FM 当前的人机验证无法自动通过，请稍后重试');
     }
@@ -194,8 +191,7 @@ class ShunXinliFmSource extends ContentSource {
       '/broadcast?pk=${Uri.encodeQueryComponent(pk)}',
     );
     final dynamic data = json['data'];
-    if (data is! Map<String, dynamic> ||
-        '${data['id'] ?? ''}'.trim().isEmpty) {
+    if (data is! Map<String, dynamic> || '${data['id'] ?? ''}'.trim().isEmpty) {
       throw Exception('心理FM 没有找到这期节目');
     }
     return data;
@@ -226,8 +222,7 @@ class ShunXinliFmSource extends ContentSource {
         final List<String> ids = queue
             .map((dynamic item) => '$item')
             .where(
-              (String item) =>
-                  RegExp(r'^\d+$').hasMatch(item) && item != pk,
+              (String item) => RegExp(r'^\d+$').hasMatch(item) && item != pk,
             )
             .toList();
         for (int start = 0; start < ids.length; start += 5) {

@@ -7,18 +7,18 @@ import 'package:tingshu_app/models.dart';
 import 'package:tingshu_app/services/http_client.dart';
 import 'package:tingshu_app/sources/plugins/shun_xinli_fm_source.dart';
 
-http.Response _json(Map<String, dynamic> value) =>
-    http.Response(jsonEncode(value), 200, headers: <String, String>{
-      'content-type': 'application/json; charset=utf-8',
-    });
+http.Response _json(Map<String, dynamic> value) => http.Response(
+  jsonEncode(value),
+  200,
+  headers: <String, String>{'content-type': 'application/json; charset=utf-8'},
+);
 
 void main() {
   test('心理FM 搜索、标签目录、连播详情和播放地址可用', () async {
     final ShunXinliFmSource source = ShunXinliFmSource(
       httpClient: AppHttpClient(
         client: MockClient((http.Request request) async {
-          if (request.url.path == '/search' ||
-              request.url.path == '/tagshow') {
+          if (request.url.path == '/search' || request.url.path == '/tagshow') {
             return http.Response(
               '<a href="/1" data-pk="1" class="broadcast">'
               '<img src="https://img.example/cover!80"></a>'
@@ -28,7 +28,9 @@ void main() {
             );
           }
           if (request.url.path == '/broadcast-pk-list') {
-            return _json(<String, dynamic>{'data': <String>['2', '3']});
+            return _json(<String, dynamic>{
+              'data': <String>['2', '3'],
+            });
           }
           if (request.url.path == '/broadcast') {
             final String pk = request.url.queryParameters['pk']!;

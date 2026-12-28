@@ -18,8 +18,7 @@ class ShunLrtsSource extends ContentSource {
   String get name => '懒人听书';
 
   @override
-  String get description =>
-      '搜索、链接导入和免费章节播放；需登录的付费章节暂不支持。';
+  String get description => '搜索、链接导入和免费章节播放；需登录的付费章节暂不支持。';
 
   @override
   String get group => '听书';
@@ -47,7 +46,9 @@ class ShunLrtsSource extends ContentSource {
         },
       ),
     );
-    final Map<String, dynamic> data = _map(_map(response['data'])['bookResult']);
+    final Map<String, dynamic> data = _map(
+      _map(response['data'])['bookResult'],
+    );
     return _list(data['list']).map(_book).whereType<Book>().toList();
   }
 
@@ -60,13 +61,12 @@ class ShunLrtsSource extends ContentSource {
 
   @override
   Future<Book> detail(Book book) async {
-    final String bookId = _bookId(book.sourceUrl.isEmpty
-        ? book.rawId
-        : book.sourceUrl) ?? (throw Exception('$name 书籍地址无效'));
+    final String bookId =
+        _bookId(book.sourceUrl.isEmpty ? book.rawId : book.sourceUrl) ??
+        (throw Exception('$name 书籍地址无效'));
     final Map<String, dynamic> infoResponse = await _json(
-      Uri.parse('$_site/ajax/getBookInfo').replace(
-        queryParameters: <String, String>{'id': bookId},
-      ),
+      Uri.parse('$_site/ajax/getBookInfo')
+          .replace(queryParameters: <String, String>{'id': bookId}),
     );
     final Map<String, dynamic> info = infoResponse;
     final List<Chapter> chapters = <Chapter>[];
@@ -153,9 +153,7 @@ class ShunLrtsSource extends ContentSource {
         (audio.scheme != 'http' && audio.scheme != 'https') ||
         audio.host.isEmpty) {
       final String message = _string(response['msg']);
-      throw Exception(
-        '$name 无法取得免费音频${message.isEmpty ? '' : '：$message'}',
-      );
+      throw Exception('$name 无法取得免费音频${message.isEmpty ? '' : '：$message'}');
     }
     return Playable(kind: PlayableKind.audio, url: audio.toString());
   }

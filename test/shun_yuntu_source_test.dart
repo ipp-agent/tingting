@@ -50,9 +50,7 @@ void main() {
             });
           }
           if (request.url.path.contains('/getChapters/')) {
-            final int page = int.parse(
-              request.url.queryParameters['pageNum']!,
-            );
+            final int page = int.parse(request.url.queryParameters['pageNum']!);
             return _json(<String, dynamic>{
               'data': <String, dynamic>{
                 'pageQuery': <String, dynamic>{
@@ -76,9 +74,7 @@ void main() {
     expect(found.title, '搜索书');
     expect(found.author, '作者');
 
-    final Book catalog = (await source.catalog(
-      category: '特色 · 四史专栏',
-    )).single;
+    final Book catalog = (await source.catalog(category: '特色 · 四史专栏')).single;
     expect(catalog.title, '分类书');
 
     final Book detail = await source.detail(found);

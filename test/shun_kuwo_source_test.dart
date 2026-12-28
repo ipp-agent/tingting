@@ -51,10 +51,7 @@ void main() {
             return _json(<String, dynamic>{
               'data': <String, dynamic>{
                 'musiclist': <Map<String, dynamic>>[
-                  <String, dynamic>{
-                    'name': '第一集',
-                    'musicrid': 'MUSIC_789',
-                  },
+                  <String, dynamic>{'name': '第一集', 'musicrid': 'MUSIC_789'},
                 ],
               },
             });
@@ -75,8 +72,7 @@ void main() {
     expect(found.title, '搜索专辑');
     expect(found.author, '作者');
 
-    final Book catalog = (await source.catalog(category: '小说 · 都市传说'))
-        .single;
+    final Book catalog = (await source.catalog(category: '小说 · 都市传说')).single;
     expect(catalog.title, '分类专辑');
 
     final Book detail = await source.detail(found);

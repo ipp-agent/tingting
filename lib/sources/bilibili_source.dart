@@ -13,10 +13,8 @@ import 'source.dart';
 /// 播放都不需要登录；读取「我的收藏夹 / 我收藏的合集」以及播放会员专享、
 /// 付费课程才需要自己的账号，缺登录态时抛 [LoginRequiredException]。
 class BilibiliSource extends ContentSource {
-  BilibiliSource({
-    AppHttpClient? httpClient,
-    this.sourceId = 'bilibili',
-  }) : _http = httpClient ?? AppHttpClient();
+  BilibiliSource({AppHttpClient? httpClient, this.sourceId = 'bilibili'})
+    : _http = httpClient ?? AppHttpClient();
 
   final AppHttpClient _http;
   final String sourceId;

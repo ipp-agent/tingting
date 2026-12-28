@@ -117,10 +117,10 @@ class ShunDiantaiwangSource extends ContentSource {
     final List<Book> all = await _allStations();
     return all
         .where(
-          (Book book) => book.title.toLowerCase().replaceAll(
-            RegExp(r'\s+'),
-            '',
-          ).contains(query),
+          (Book book) => book.title
+              .toLowerCase()
+              .replaceAll(RegExp(r'\s+'), '')
+              .contains(query),
         )
         .take(80)
         .toList(growable: false);
@@ -131,9 +131,7 @@ class ShunDiantaiwangSource extends ContentSource {
     final String url = book.sourceUrl.isEmpty ? book.rawId : book.sourceUrl;
     return book.copyWith(
       description: '广播电台直播',
-      chapters: <Chapter>[
-        Chapter(id: url, title: '直播', url: url),
-      ],
+      chapters: <Chapter>[Chapter(id: url, title: '直播', url: url)],
     );
   }
 
@@ -195,14 +193,14 @@ class ShunDiantaiwangSource extends ContentSource {
     final List<Book> stations = <Book>[];
     final Set<String> seen = <String>{};
     for (int start = 0; start < _regions.length; start += 6) {
-      final List<(String, String)> batch = _regions.skip(start).take(6).toList();
+      final List<(String, String)> batch = _regions
+          .skip(start)
+          .take(6)
+          .toList();
       final List<List<Book>> results = await Future.wait(
         batch.map((entry) async {
           final Uri uri = Uri.parse('$_site/${entry.$2}/');
-          return _parseStations(
-            html_parser.parse(await _get(uri)),
-            entry.$1,
-          );
+          return _parseStations(html_parser.parse(await _get(uri)), entry.$1);
         }),
       );
       for (final List<Book> result in results) {
@@ -245,12 +243,15 @@ class ShunDiantaiwangSource extends ContentSource {
 
   static String? _streamUrl(String html) {
     final Match? match =
-        RegExp(r'''<audio[^>]+src\s*=\s*['"]([^'"]+)['"]''', caseSensitive: false)
-            .firstMatch(html) ??
+        RegExp(
+          r'''<audio[^>]+src\s*=\s*['"]([^'"]+)['"]''',
+          caseSensitive: false,
+        ).firstMatch(html) ??
         RegExp(r'''var\s+vvid\s*=\s*['"]([^'"]+)['"]''').firstMatch(html) ??
         RegExp(r'''var\s+video\s*=\s*\[\s*['"]([^'"]+)['"]''')
             .firstMatch(html) ??
-        RegExp(r'''['"](https?://[^'"\s]+\.(?:m3u8|mp3|aac|flv)[^'"\s]*)['"]''',
+        RegExp(
+          r'''['"](https?://[^'"\s]+\.(?:m3u8|mp3|aac|flv)[^'"\s]*)['"]''',
           caseSensitive: false,
         ).firstMatch(html);
     String url = match?.group(1)?.trim() ?? '';

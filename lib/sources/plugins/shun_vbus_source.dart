@@ -74,11 +74,13 @@ class ShunVbusSource extends ContentSource {
       final Uri bookUri = Uri.parse(_site).resolve(href);
       if (!seen.add(bookUri.toString())) continue;
       final dom.Element? meta = item.querySelector('.program-meta');
-      final List<String> authors = meta
-          ?.querySelectorAll('a')
-          .map((dom.Element anchor) => anchor.text.trim())
-          .where((String value) => value.isNotEmpty)
-          .toList() ?? <String>[];
+      final List<String> authors =
+          meta
+              ?.querySelectorAll('a')
+              .map((dom.Element anchor) => anchor.text.trim())
+              .where((String value) => value.isNotEmpty)
+              .toList() ??
+          <String>[];
       books.add(
         Book.create(
           sourceId: id,
@@ -132,9 +134,6 @@ class ShunVbusSource extends ContentSource {
   }
 
   Future<String> _get(Uri uri) async {
-    return _http.getText(
-      uri,
-      extraHeaders: <String, String>{'Referer': _site},
-    );
+    return _http.getText(uri, extraHeaders: <String, String>{'Referer': _site});
   }
 }

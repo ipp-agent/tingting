@@ -54,10 +54,7 @@ class ShunTingyouSource extends ContentSource {
     if (query.isEmpty) return <Book>[];
     final Map<String, dynamic> json = await _request(
       'search',
-      body: <String, dynamic>{
-        'keyword': query,
-        'page': page < 1 ? 1 : page,
-      },
+      body: <String, dynamic>{'keyword': query, 'page': page < 1 ? 1 : page},
     );
     return _books(_list(json['results']));
   }
@@ -111,9 +108,8 @@ class ShunTingyouSource extends ContentSource {
 
   @override
   Future<Playable> resolve(Book book, Chapter chapter) async {
-    final Match? match = RegExp(r'/album/(\d+)#(\d+)$').firstMatch(
-      chapter.url ?? '',
-    );
+    final Match? match = RegExp(r'/album/(\d+)#(\d+)$')
+        .firstMatch(chapter.url ?? '');
     if (match == null) throw Exception('$name 章节地址无效，请刷新章节列表');
     final Map<String, dynamic> json = await _request(
       'play',
@@ -127,9 +123,11 @@ class ShunTingyouSource extends ContentSource {
     if (uri == null ||
         (uri.scheme != 'http' && uri.scheme != 'https') ||
         uri.host.isEmpty) {
-      throw Exception(_string(json['detail'] ?? json['message']).isEmpty
-          ? '$name 没有提供播放地址'
-          : _string(json['detail'] ?? json['message']));
+      throw Exception(
+        _string(json['detail'] ?? json['message']).isEmpty
+            ? '$name 没有提供播放地址'
+            : _string(json['detail'] ?? json['message']),
+      );
     }
     return Playable(
       kind: PlayableKind.audio,
@@ -190,9 +188,11 @@ class ShunTingyouSource extends ContentSource {
     if (decoded['error'] != null &&
         decoded['error'] != false &&
         decoded['error'] != 0) {
-      throw Exception(_string(decoded['message']).isEmpty
-          ? '$name 接口返回错误'
-          : _string(decoded['message']));
+      throw Exception(
+        _string(decoded['message']).isEmpty
+            ? '$name 接口返回错误'
+            : _string(decoded['message']),
+      );
     }
     return decoded;
   }

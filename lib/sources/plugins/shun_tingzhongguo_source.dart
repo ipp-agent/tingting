@@ -20,8 +20,7 @@ class ShunTingZhongguoSource extends ContentSource {
   String get name => '听中国';
 
   @override
-  String get description =>
-      '最近上架、站内搜索和章节目录；只播放页面可直接解析的音频地址。';
+  String get description => '最近上架、站内搜索和章节目录；只播放页面可直接解析的音频地址。';
 
   @override
   String get group => '听书';
@@ -58,8 +57,7 @@ class ShunTingZhongguoSource extends ContentSource {
   @override
   Future<List<Book>> catalog({String category = '', int page = 1}) async {
     if (page > 1) return <Book>[];
-    if (category.trim().isNotEmpty &&
-        category.trim() != categories.single) {
+    if (category.trim().isNotEmpty && category.trim() != categories.single) {
       throw Exception('$name 不支持分类：${category.trim()}');
     }
     final Uri uri = Uri.parse('$_site/');
@@ -68,9 +66,8 @@ class ShunTingZhongguoSource extends ContentSource {
 
   @override
   Future<Book?> importLink(String input) async {
-    final Match? match = RegExp(
-      r'https?://m\.i275\.com/book/(\d+)\.html',
-    ).firstMatch(input);
+    final Match? match = RegExp(r'https?://m\.i275\.com/book/(\d+)\.html')
+        .firstMatch(input);
     if (match == null) return null;
     final String bookId = match.group(1)!;
     return Book.create(
@@ -200,7 +197,8 @@ class ShunTingZhongguoSource extends ContentSource {
     for (final dom.Element anchor in document.querySelectorAll(selector)) {
       final String href = anchor.attributes['href'] ?? '';
       final Uri bookUri = page.resolve(href);
-      final Match? match = RegExp(r'/book/(\d+)\.html').firstMatch(bookUri.path);
+      final Match? match = RegExp(r'/book/(\d+)\.html')
+          .firstMatch(bookUri.path);
       final String title = searchResults
           ? anchor.querySelector('h3')?.text.trim() ?? ''
           : anchor.querySelector('.p-2 > div')?.text.trim() ?? '';
@@ -247,7 +245,9 @@ class ShunTingZhongguoSource extends ContentSource {
       'Referer': (referer ?? Uri.parse('$_site/')).toString(),
       if (_cookies.isNotEmpty)
         'Cookie': _cookies.entries
-            .map((MapEntry<String, String> entry) => '${entry.key}=${entry.value}')
+            .map(
+              (MapEntry<String, String> entry) => '${entry.key}=${entry.value}',
+            )
             .join('; '),
     };
     final response = await _http.get(uri, extraHeaders: headers);

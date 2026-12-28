@@ -205,22 +205,26 @@ void main() {
     expect(ids, isNot(contains('bilibili')));
     expect(ids, isNot(contains('ximalaya')));
     expect(
-      sources.singleWhere((ContentSource source) => source.id == 'custom_rss')
+      sources
+          .singleWhere((ContentSource source) => source.id == 'custom_rss')
           .isPersonalResource,
       isTrue,
     );
     expect(
-      sources.singleWhere((ContentSource source) => source.id == 'local')
+      sources
+          .singleWhere((ContentSource source) => source.id == 'local')
           .isPersonalResource,
       isTrue,
     );
     expect(
-      sources.singleWhere((ContentSource source) => source.id == 'webdav')
+      sources
+          .singleWhere((ContentSource source) => source.id == 'webdav')
           .isPersonalResource,
       isTrue,
     );
     expect(
-      sources.singleWhere((ContentSource source) => source.id == 'podcast')
+      sources
+          .singleWhere((ContentSource source) => source.id == 'podcast')
           .isPersonalResource,
       isFalse,
     );

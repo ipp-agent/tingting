@@ -97,17 +97,15 @@ class ShunYuntuSource extends ContentSource {
   Future<List<Book>> search(String keyword, {int page = 1}) async {
     final String query = keyword.trim();
     if (query.isEmpty) return <Book>[];
-    final Uri uri = Uri.parse(
-      '$_api/search/$_wechat/${Uri.encodeComponent(query)}',
-    ).replace(
-      queryParameters: <String, String>{
-        'pageSize': '20',
-        'pageNum': '${page < 1 ? 1 : page}',
-      },
-    );
-    final Map<String, dynamic> data = _map(
-      (await _json(uri))['data'],
-    );
+    final Uri uri =
+        Uri.parse('$_api/search/$_wechat/${Uri.encodeComponent(query)}')
+            .replace(
+              queryParameters: <String, String>{
+                'pageSize': '20',
+                'pageNum': '${page < 1 ? 1 : page}',
+              },
+            );
+    final Map<String, dynamic> data = _map((await _json(uri))['data']);
     return _books(_list(data['list']));
   }
 
@@ -125,29 +123,26 @@ class ShunYuntuSource extends ContentSource {
             'pageSize': '20',
           },
         );
-    final Map<String, dynamic> data = _map(
-      (await _json(uri))['data'],
-    );
+    final Map<String, dynamic> data = _map((await _json(uri))['data']);
     return _books(_list(data['list']));
   }
 
   @override
   Future<Book> detail(Book book) async {
-    final String bookId = book.sourceUrl.isEmpty
-        ? book.rawId
-        : book.sourceUrl;
+    final String bookId = book.sourceUrl.isEmpty ? book.rawId : book.sourceUrl;
     final List<Chapter> chapters = <Chapter>[];
     int page = 1;
     int lastPage = 1;
     do {
-      final Uri uri = Uri.parse(
-        '$_api/getChapters/$_wechat/${Uri.encodeComponent(bookId)}/true/asc',
-      ).replace(
-        queryParameters: <String, String>{
-          'pageSize': '200',
-          'pageNum': '$page',
-        },
-      );
+      final Uri uri =
+          Uri.parse(
+            '$_api/getChapters/$_wechat/${Uri.encodeComponent(bookId)}/true/asc',
+          ).replace(
+            queryParameters: <String, String>{
+              'pageSize': '200',
+              'pageNum': '$page',
+            },
+          );
       final Map<String, dynamic> data = _map(
         _map((await _json(uri))['data'])['pageQuery'],
       );

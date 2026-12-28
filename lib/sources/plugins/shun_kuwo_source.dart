@@ -153,7 +153,8 @@ class ShunKuwoSource extends ContentSource {
     }
     final String categoryName = selected.split(' · ').last;
     final (int, int)? ids = _categories[categoryName];
-    if (ids == null || selected != '${_groupName(categoryName)} · $categoryName') {
+    if (ids == null ||
+        selected != '${_groupName(categoryName)} · $categoryName') {
       throw Exception('$name 不支持分类：$selected');
     }
     final Uri uri = Uri.parse(_filterApi).replace(
@@ -172,7 +173,8 @@ class ShunKuwoSource extends ContentSource {
 
   @override
   Future<Book> detail(Book book) async {
-    final Match? match = RegExp(r'[?&]albumid=(\d+)').firstMatch(book.sourceUrl);
+    final Match? match = RegExp(r'[?&]albumid=(\d+)')
+        .firstMatch(book.sourceUrl);
     final String albumId = match?.group(1) ?? book.rawId;
     if (albumId.isEmpty) throw Exception('$name 专辑编号无效');
     final List<Chapter> chapters = <Chapter>[];
@@ -184,10 +186,8 @@ class ShunKuwoSource extends ContentSource {
       if (tracks.isEmpty) break;
       for (final Map<String, dynamic> track in tracks) {
         final String title = _string(track['name']);
-        final String rid = _string(track['musicrid']).replaceFirst(
-          'MUSIC_',
-          '',
-        );
+        final String rid = _string(track['musicrid'])
+            .replaceFirst('MUSIC_', '');
         if (title.isEmpty || rid.isEmpty) continue;
         final String url = 'kuwo:$rid';
         chapters.add(Chapter(id: url, title: title, url: url));

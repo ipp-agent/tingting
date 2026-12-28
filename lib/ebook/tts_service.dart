@@ -311,7 +311,9 @@ class TtsService extends ChangeNotifier {
 
   @override
   void dispose() {
-    unawaited(_engine.stop());
+    // 释放阶段任何平台异常都不应逃逸到 Zone：测试环境没有 TTS 插件，
+    // 真实设备也可能在退出时已断开引擎，因此这里只尽力停止。
+    unawaited(_engine.stop().catchError((Object _) {}));
     super.dispose();
   }
 }

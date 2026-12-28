@@ -51,3 +51,6 @@ app.*.map.json
 /android/.gradle/
 /android/captures/
 /android/app/.cxx/
+
+# 用户上传的临时输入文件：只在本地读取，不进入仓库
+/.uploads/

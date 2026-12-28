@@ -33,7 +33,9 @@ class TingshuApp extends StatelessWidget {
           return MaterialApp(
             title: '拾音听书',
             debugShowCheckedModeBanner: false,
-            theme: AppTheme.light(seedIndex: controller.settings.themeSeedIndex),
+            theme: AppTheme.light(
+              seedIndex: controller.settings.themeSeedIndex,
+            ),
             darkTheme: AppTheme.dark(
               seedIndex: controller.settings.themeSeedIndex,
             ),

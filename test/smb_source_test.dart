@@ -12,6 +12,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:tingshu_app/models.dart';
 import 'package:tingshu_app/services/smb_account_store.dart';
 import 'package:tingshu_app/sources/smb_source.dart';
+import 'package:tingshu_app/sources/source.dart';
 
 SmbAccount _account({
   String id = 'one',
@@ -263,10 +264,13 @@ void main() {
       (await source.catalog()).every((Book item) => item.author == 'NAS 一'),
       isTrue,
     );
-    await expectLater(
-      source.resolve(book, book.chapters.first),
-      throwsUnsupportedError,
-    );
+    // 播放不再抛 UnsupportedError：返回可流式播放的描述，真实随机访问
+    // 由 createAudioSource 交给 just_audio。
+    final Playable playable = await source.resolve(book, book.chapters.first);
+    expect(playable.kind, PlayableKind.stream);
+    expect(playable.url, startsWith('smb://'));
+    expect(playable.mimeType, 'audio/mpeg');
+    expect(source, isA<StreamingContentSource>());
   });
 
   test('递归深度和条目上限不会触发额外目录请求', () async {

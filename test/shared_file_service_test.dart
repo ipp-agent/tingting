@@ -13,7 +13,7 @@ void main() {
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
         .setMockMethodCallHandler(channel, (MethodCall call) async {
           if (call.method == 'takeInitialSharedFile') {
-            final String? value = initial;
+            final String value = initial;
             initial = '';
             return value;
           }

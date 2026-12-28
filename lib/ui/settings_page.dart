@@ -149,8 +149,7 @@ class _SettingsPageState extends State<SettingsPage> {
                         ChoicePill(
                           label: item.value,
                           selected: _settings.themeSeedIndex == item.key,
-                          onTap: () =>
-                              _settings.setThemeSeedIndex(item.key),
+                          onTap: () => _settings.setThemeSeedIndex(item.key),
                         ),
                     ],
                   ),

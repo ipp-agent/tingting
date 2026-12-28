@@ -52,7 +52,7 @@ class PodcastSource extends ContentSource {
         'country': 'cn',
         'media': 'podcast',
         'entity': 'podcast',
-        'limit': 20,
+        'limit': '20',
       }),
     );
     final results = json['results'];

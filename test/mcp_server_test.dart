@@ -66,7 +66,9 @@ void main() {
         'arguments': <String, dynamic>{'keyword': '三体'},
       },
     });
-    final Map<String, dynamic> result = jsonDecode(called.body)['result'];
+    final Map<String, dynamic> result =
+        (jsonDecode(called.body) as Map<String, dynamic>)['result']
+            as Map<String, dynamic>;
     expect(result['structuredContent']['keyword'], '三体');
     expect(result['isError'], isFalse);
   });

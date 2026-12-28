@@ -40,11 +40,8 @@ class TingshuApp extends StatelessWidget {
               seedIndex: controller.settings.themeSeedIndex,
             ),
             themeMode: _themeMode,
-            home: const HomePage(),
-            builder: (BuildContext context, Widget? child) => LoginGate(
-              controller: controller,
-              child: child ?? const SizedBox.shrink(),
-            ),
+            // LoginGate 必须位于 Navigator 内，才能响应请求并打开登录页。
+            home: LoginGate(controller: controller, child: const HomePage()),
           );
         },
       ),

@@ -56,6 +56,32 @@ class BilibiliSource extends ContentSource {
   List<String> get categories => const <String>['我的收藏夹', '我收藏的合集'];
 
   @override
+  Future<List<SourceCategoryGroup>> categoryGroups() async =>
+      const <SourceCategoryGroup>[
+        SourceCategoryGroup(
+          title: '推荐',
+          tabs: <SourceCategoryTab>[
+            SourceCategoryTab(title: '有声小说', value: 'search:有声小说'),
+            SourceCategoryTab(title: '广播剧', value: 'search:广播剧'),
+            SourceCategoryTab(title: '评书', value: 'search:评书'),
+            SourceCategoryTab(title: '相声', value: 'search:相声'),
+            SourceCategoryTab(title: '有声漫画', value: 'search:有声漫画'),
+            SourceCategoryTab(title: '英文有声书', value: 'search:audiobooks'),
+            SourceCategoryTab(title: '经典老歌', value: 'search:经典老歌'),
+            SourceCategoryTab(title: '音乐推荐', value: 'search:音乐推荐'),
+            SourceCategoryTab(title: '同人音声', value: 'search:同人音声'),
+          ],
+        ),
+        SourceCategoryGroup(
+          title: '我的',
+          tabs: <SourceCategoryTab>[
+            SourceCategoryTab(title: '收藏夹', value: 'account:favorites'),
+            SourceCategoryTab(title: '订阅合集', value: 'account:collections'),
+          ],
+        ),
+      ];
+
+  @override
   String get loginUrl => 'https://passport.bilibili.com/login';
 
   /// 登录成功后 B 站一定会种 `SESSDATA`，命中即说明账号会话已建立。
@@ -287,12 +313,15 @@ class BilibiliSource extends ContentSource {
     );
   }
 
-  /// 目录 = 登录后「我的收藏夹」/「我收藏的合集」。
-  ///
-  /// 这两个列表只对账号本人有意义，未登录时明确要求登录（而不是返回空列表）。
+  /// 推荐分类复用公开搜索；账号分类读取收藏夹或订阅合集。
+  /// 旧的「我的收藏夹 / 我收藏的合集」分类字符串仍然兼容。
   @override
   Future<List<Book>> catalog({String category = '', int page = 1}) async {
-    final bool collected = category.contains('合集');
+    if (category.startsWith('search:')) {
+      return search(category.substring('search:'.length), page: page);
+    }
+    final bool collected =
+        category == 'account:collections' || category.contains('合集');
     final Map<String, dynamic> nav = await _nav();
     final String mid = '${nav['mid'] ?? ''}';
     if (nav['isLogin'] != true || mid.isEmpty) {

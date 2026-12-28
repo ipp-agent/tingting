@@ -231,6 +231,76 @@ void main() {
   });
 
   group('哔哩哔哩源', () {
+    test('两级目录包含公开推荐与账号分类，旧分类字符串保留', () async {
+      final BilibiliSource source = biliSource(
+        FakeHttp(<String, http.Response Function(http.Request)>{}),
+      );
+      final List<SourceCategoryGroup> groups = await source.categoryGroups();
+
+      expect(groups.map((SourceCategoryGroup group) => group.title), <String>[
+        '推荐',
+        '我的',
+      ]);
+      expect(groups[0].tabs.length, 9);
+      expect(groups[0].tabs.first.value, 'search:有声小说');
+      expect(
+        groups[0].tabs
+            .singleWhere((SourceCategoryTab tab) => tab.title == '英文有声书')
+            .value,
+        'search:audiobooks',
+      );
+      expect(groups[1].tabs.map((SourceCategoryTab tab) => tab.value), <String>[
+        'account:favorites',
+        'account:collections',
+      ]);
+      expect(source.categories, <String>['我的收藏夹', '我收藏的合集']);
+    });
+
+    test('推荐分类直接复用公开搜索并透传分页，不读取登录导航', () async {
+      final FakeHttp fake = FakeHttp(
+        <String, http.Response Function(http.Request)>{
+          '/x/web-interface/search/all/v2': (http.Request request) {
+            expect(request.url.queryParameters['keyword'], 'audiobooks');
+            expect(request.url.queryParameters['page'], '2');
+            return jsonResponse(<String, dynamic>{
+              'code': 0,
+              'data': <String, dynamic>{'result': <dynamic>[]},
+            });
+          },
+        },
+      );
+
+      final List<Book> books = await biliSource(fake)
+          .catalog(category: 'search:audiobooks', page: 2);
+      expect(books, isEmpty);
+      expect(fake.hasRequestTo('/x/web-interface/nav'), isFalse);
+    });
+
+    test('我的新分类值仍分别读取收藏夹与订阅合集接口', () async {
+      final FakeHttp fake = FakeHttp(
+        <String, http.Response Function(http.Request)>{
+          '/x/web-interface/nav': (http.Request request) =>
+              jsonResponse(biliNav(loggedIn: true, mid: '42')),
+          '/x/v3/fav/folder/created/list-all': (http.Request request) =>
+              jsonResponse(<String, dynamic>{
+                'code': 0,
+                'data': <String, dynamic>{'list': <dynamic>[]},
+              }),
+          '/x/v3/fav/folder/collected/list': (http.Request request) =>
+              jsonResponse(<String, dynamic>{
+                'code': 0,
+                'data': <String, dynamic>{'list': <dynamic>[]},
+              }),
+        },
+      );
+      final BilibiliSource source = biliSource(fake, cookies: 'SESSDATA=abc');
+
+      await source.catalog(category: 'account:favorites');
+      await source.catalog(category: 'account:collections');
+      expect(fake.hasRequestTo('/x/v3/fav/folder/created/list-all'), isTrue);
+      expect(fake.hasRequestTo('/x/v3/fav/folder/collected/list'), isTrue);
+    });
+
     test('未登录也能搜索，只取 video 结果块', () async {
       final FakeHttp fake = FakeHttp(
         <String, http.Response Function(http.Request)>{
@@ -642,6 +712,144 @@ void main() {
   });
 
   group('喜马拉雅源', () {
+    test('频道树只保留指定频道，解析全部与子分类并缓存成功结果', () async {
+      final FakeHttp fake = FakeHttp(
+        <String, http.Response Function(http.Request)>{
+          '/revision/category/allCategoryInfo': (http.Request request) =>
+              jsonResponse(<String, dynamic>{
+                'ret': 200,
+                'data': <dynamic>[
+                  <String, dynamic>{
+                    'categories': <dynamic>[
+                      <String, dynamic>{
+                        'pinyin': 'lishi',
+                        'displayName': '历史',
+                        'subcategories': <dynamic>[],
+                      },
+                      <String, dynamic>{
+                        'pinyin': 'other',
+                        'displayName': '其他',
+                        'subcategories': <dynamic>[],
+                      },
+                      <String, dynamic>{
+                        'pinyin': 'youshengshu',
+                        'displayName': '有声书',
+                        'subcategories': <dynamic>[
+                          <String, dynamic>{
+                            'code': 'wenyi',
+                            'displayValue': '文艺',
+                          },
+                        ],
+                      },
+                    ],
+                  },
+                ],
+              }),
+        },
+      );
+      final XimalayaSource source = xmSource(fake);
+
+      final List<SourceCategoryGroup> groups = await source.categoryGroups();
+      expect(groups.map((SourceCategoryGroup group) => group.title), <String>[
+        '有声书',
+        '历史',
+      ]);
+      expect(
+        groups.first.tabs.map((SourceCategoryTab tab) => tab.title),
+        <String>['全部', '文艺'],
+      );
+      expect(
+        groups.first.tabs.map((SourceCategoryTab tab) => tab.value),
+        <String>['youshengshu:', 'youshengshu:wenyi'],
+      );
+      expect(source.supportsCatalog, isTrue);
+      expect(source.categories, <String>[
+        '有声书',
+        '广播剧',
+        '相声评书',
+        '儿童',
+        '历史',
+        '人文',
+        '戏曲',
+        '情感生活',
+      ]);
+
+      await source.categoryGroups();
+      expect(
+        fake.requests
+            .where(
+              (http.Request request) =>
+                  request.url.path.contains('allCategoryInfo'),
+            )
+            .length,
+        1,
+      );
+    });
+
+    test('分类专辑映射完整字段并传递频道、子分类和分页参数', () async {
+      final FakeHttp fake = FakeHttp(
+        <String, http.Response Function(http.Request)>{
+          '/revision/category/queryCategoryPageAlbums': (http.Request request) {
+            expect(request.url.queryParameters['category'], 'guangbojv');
+            expect(request.url.queryParameters['subcategory'], 'jingdian');
+            expect(request.url.queryParameters['meta'], '');
+            expect(request.url.queryParameters['sort'], '0');
+            expect(request.url.queryParameters['page'], '2');
+            expect(request.url.queryParameters['perPage'], '30');
+            return jsonResponse(<String, dynamic>{
+              'ret': 200,
+              'data': <String, dynamic>{
+                'albums': <dynamic>[
+                  <String, dynamic>{
+                    'albumId': 12345,
+                    'title': '广播剧专辑',
+                    'coverPath': '//img.xmcdn.com/catalog.jpg',
+                    'anchorName': '剧组主播',
+                    'isFinished': 2,
+                    'trackCount': 88,
+                    'isPaid': true,
+                  },
+                ],
+              },
+            });
+          },
+        },
+      );
+
+      final Book book = (await xmSource(
+        fake,
+      ).catalog(category: 'guangbojv:jingdian', page: 2)).single;
+      expect(book.rawId, '12345');
+      expect(book.title, '广播剧专辑');
+      expect(book.author, '剧组主播');
+      expect(book.coverUrl, 'https://img.xmcdn.com/catalog.jpg');
+      expect(book.sourceUrl, 'https://www.ximalaya.com/album/12345');
+      expect(book.description, allOf(contains('已完结'), contains('88 集')));
+      expect(book.extra['albumId'], '12345');
+      expect(book.extra['isPaid'], isTrue);
+    });
+
+    test('分类接口 ret 非 200 时给出业务码和原因', () async {
+      final FakeHttp fake = FakeHttp(
+        <String, http.Response Function(http.Request)>{
+          '/revision/category/queryCategoryPageAlbums': (
+            http.Request request,
+          ) => jsonResponse(<String, dynamic>{'ret': 500, 'msg': '目录维护中'}),
+        },
+      );
+
+      await expectLater(
+        xmSource(fake).catalog(),
+        throwsA(
+          isA<Exception>().having(
+            (Exception error) => error.toString(),
+            'message',
+            allOf(contains('ret=500'), contains('目录维护中')),
+          ),
+        ),
+      );
+    });
+
     test('未登录也能搜索公开专辑', () async {
       final FakeHttp fake = FakeHttp(
         <String, http.Response Function(http.Request)>{

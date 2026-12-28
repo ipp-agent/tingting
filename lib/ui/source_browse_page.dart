@@ -27,37 +27,115 @@ class SourceBrowsePage extends StatefulWidget {
 }
 
 class _SourceBrowsePageState extends State<SourceBrowsePage> {
-  String _module = '';
+  String _category = '';
+  String _categoryTitle = '';
+  int _categoryGroupIndex = 0;
   int _importTab = 0;
+  List<SourceCategoryGroup> _categoryGroups = <SourceCategoryGroup>[];
   List<Book> _books = <Book>[];
+  bool _categoryLoading = false;
   bool _loading = false;
   bool _gridMode = true;
+  String? _categoryError;
   String? _error;
 
   ContentSource? get _source => AppScope.of(context).sourceOf(widget.sourceId);
 
-  List<String> get _modules {
-    final ContentSource? source = _source;
-    if (source == null) return const <String>[];
-    return source.categories;
+  List<SourceCategoryTab> get _categoryTabs {
+    if (_categoryGroupIndex < 0 ||
+        _categoryGroupIndex >= _categoryGroups.length) {
+      return const <SourceCategoryTab>[];
+    }
+    return _categoryGroups[_categoryGroupIndex].tabs;
   }
 
   @override
   void initState() {
     super.initState();
-    WidgetsBinding.instance.addPostFrameCallback((_) => _load());
+    WidgetsBinding.instance.addPostFrameCallback((_) => _loadCategoryGroups());
+  }
+
+  /// 先加载源声明的目录，再用第一个有效分类加载内容。
+  Future<void> _loadCategoryGroups() async {
+    final ContentSource? source = _source;
+    if (source == null || !source.supportsCatalog) return;
+    setState(() {
+      _categoryLoading = true;
+      _categoryError = null;
+      _error = null;
+    });
+    try {
+      final List<SourceCategoryGroup> groups = await source.categoryGroups();
+      if (!mounted) return;
+      final int groupIndex = _categoryGroupIndex < groups.length
+          ? _categoryGroupIndex
+          : 0;
+      final List<SourceCategoryTab> tabs = groups.isEmpty
+          ? const <SourceCategoryTab>[]
+          : groups[groupIndex].tabs;
+      SourceCategoryTab? selected;
+      for (final SourceCategoryTab tab in tabs) {
+        if (tab.value == _category) selected = tab;
+      }
+      selected ??= tabs.isEmpty ? null : tabs.first;
+      setState(() {
+        _categoryGroups = groups;
+        _categoryGroupIndex = groupIndex;
+        _category = selected?.value ?? '';
+        _categoryTitle = selected?.title ?? '';
+        _categoryLoading = false;
+      });
+      await _load();
+    } catch (error) {
+      if (!mounted) return;
+      setState(() {
+        _categoryLoading = false;
+        _categoryError = error.toString();
+        _loading = false;
+        _books = <Book>[];
+      });
+    }
+  }
+
+  Future<void> _refresh() {
+    if (_categoryError != null) return _loadCategoryGroups();
+    return _load();
+  }
+
+  void _selectCategoryGroup(int index) {
+    if (index < 0 || index >= _categoryGroups.length) return;
+    final List<SourceCategoryTab> tabs = _categoryGroups[index].tabs;
+    setState(() {
+      _categoryGroupIndex = index;
+      _category = tabs.isEmpty ? '' : tabs.first.value;
+      _categoryTitle = tabs.isEmpty ? '' : tabs.first.title;
+    });
+    _load();
+  }
+
+  void _selectCategory(SourceCategoryTab tab) {
+    setState(() {
+      _category = tab.value;
+      _categoryTitle = tab.title;
+    });
+    _load();
   }
 
   Future<void> _load() async {
     final ContentSource? source = _source;
-    if (source == null || !source.supportsCatalog) return;
+    if (source == null ||
+        !source.supportsCatalog ||
+        _categoryLoading ||
+        _categoryError != null) {
+      return;
+    }
     setState(() {
       _loading = true;
       _error = null;
     });
     try {
       final SourceQueryResult result = await AppScope.of(context)
-          .catalog(sourceId: source.id, category: _module);
+          .catalog(sourceId: source.id, category: _category);
       if (!mounted) return;
       setState(() {
         _books = result.books;
@@ -137,6 +215,19 @@ class _SourceBrowsePageState extends State<SourceBrowsePage> {
     );
   }
 
+  Future<void> _changeLogin() async {
+    final ContentSource? source = _source;
+    if (source == null) return;
+    final AppController app = AppScope.of(context);
+    if (app.logins.isLoggedIn(source.id)) {
+      await app.logout(source.id);
+      return;
+    }
+    await app.openLogin(source.id);
+    if (!mounted || !app.logins.isLoggedIn(source.id)) return;
+    await _load();
+  }
+
   /// 用户自己导入的 JSON 规则源只「停用」，不做删除。
   bool get _isCustom => widget.sourceId.startsWith('custom_');
 
@@ -204,15 +295,9 @@ class _SourceBrowsePageState extends State<SourceBrowsePage> {
         body: const EmptyView(message: '这个书源已被移除，回到书源列表重新选择。'),
       );
     }
+    final AppController app = AppScope.of(context);
     final bool importOnly = !source.supportsCatalog;
-    final List<String> modules = importOnly
-        ? const <String>['导入链接', '最近收听']
-        : _modules;
-    final int selected = importOnly
-        ? _importTab
-        : (modules.isEmpty
-              ? 0
-              : (modules.contains(_module) ? modules.indexOf(_module) : 0));
+    final bool loggedIn = source.needsLogin && app.logins.isLoggedIn(source.id);
 
     return Scaffold(
       bottomNavigationBar: const SafeArea(top: false, child: MiniPlayer()),
@@ -238,6 +323,12 @@ class _SourceBrowsePageState extends State<SourceBrowsePage> {
               tooltip: '在这个书源里搜索',
               onPressed: _searchHere,
             ),
+          if (source.needsLogin)
+            IconButton(
+              icon: Icon(loggedIn ? Icons.logout_rounded : Icons.login_rounded),
+              tooltip: loggedIn ? '退出${source.name}登录' : '登录${source.name}',
+              onPressed: _changeLogin,
+            ),
           if (source.supportsCatalog)
             IconButton(
               icon: Icon(
@@ -250,7 +341,7 @@ class _SourceBrowsePageState extends State<SourceBrowsePage> {
             IconButton(
               icon: const Icon(Icons.refresh_rounded),
               tooltip: '刷新',
-              onPressed: _load,
+              onPressed: _refresh,
             ),
           // 快捷退订：不用回源仓库翻列表，在这里就能把这个源收起来。
           PopupMenuButton<String>(
@@ -292,19 +383,46 @@ class _SourceBrowsePageState extends State<SourceBrowsePage> {
       body: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: <Widget>[
-          if (modules.length > 1)
+          if (importOnly)
             Padding(
               padding: const EdgeInsets.only(top: 10, bottom: 2),
               child: PillTabs(
-                labels: modules,
-                index: selected,
-                onChanged: (int index) {
-                  if (importOnly) {
-                    setState(() => _importTab = index);
-                    return;
-                  }
-                  setState(() => _module = modules[index]);
-                  _load();
+                labels: const <String>['导入链接', '最近收听'],
+                index: _importTab,
+                onChanged: (int index) => setState(() => _importTab = index),
+              ),
+            ),
+          if (!importOnly && _categoryGroups.length > 1)
+            Padding(
+              padding: const EdgeInsets.only(top: 10, bottom: 2),
+              child: PillTabs(
+                labels: <String>[
+                  for (final SourceCategoryGroup group in _categoryGroups)
+                    group.title,
+                ],
+                index: _categoryGroupIndex,
+                onChanged: _selectCategoryGroup,
+              ),
+            ),
+          if (!importOnly && _categoryTabs.isNotEmpty)
+            SizedBox(
+              height: 54,
+              child: ListView.separated(
+                scrollDirection: Axis.horizontal,
+                padding: const EdgeInsets.symmetric(
+                  horizontal: AppTheme.gutter,
+                  vertical: 6,
+                ),
+                itemCount: _categoryTabs.length,
+                separatorBuilder: (BuildContext context, int index) =>
+                    const SizedBox(width: 8),
+                itemBuilder: (BuildContext context, int index) {
+                  final SourceCategoryTab tab = _categoryTabs[index];
+                  return ChoicePill(
+                    label: tab.title,
+                    selected: tab.value == _category,
+                    onTap: () => _selectCategory(tab),
+                  );
                 },
               ),
             ),
@@ -412,6 +530,17 @@ class _SourceBrowsePageState extends State<SourceBrowsePage> {
         onAction: _import,
       );
     }
+    if (_categoryLoading && _categoryGroups.isEmpty) {
+      return LoadingView(message: '正在加载${source.name}频道…');
+    }
+    if (_categoryError != null) {
+      return _LoadErrorView(
+        message: _categoryError!,
+        onRetry: _loadCategoryGroups,
+        onUnsubscribe: _unsubscribe,
+        unsubscribeLabel: _isCustom ? '停用这个书源' : '取消订阅',
+      );
+    }
     if (_loading && _books.isEmpty) {
       return LoadingView(message: '正在从 ${source.name} 取内容…');
     }
@@ -428,7 +557,7 @@ class _SourceBrowsePageState extends State<SourceBrowsePage> {
     if (_books.isEmpty) {
       return EmptyView(
         icon: Icons.library_music_outlined,
-        title: _module.isEmpty ? '这个书源还没有内容' : '「$_module」还没有内容',
+        title: _categoryTitle.isEmpty ? '这个书源还没有内容' : '「$_categoryTitle」还没有内容',
         message: '换一个模块看看，或者下拉刷新。',
         actionLabel: '刷新',
         onAction: _load,

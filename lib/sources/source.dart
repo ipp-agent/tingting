@@ -12,6 +12,22 @@ abstract interface class StreamingContentSource {
   });
 }
 
+/// 目录中的一个可选项；[value] 原样传给 [ContentSource.catalog]。
+class SourceCategoryTab {
+  const SourceCategoryTab({required this.title, required this.value});
+
+  final String title;
+  final String value;
+}
+
+/// 一组目录选项，对应浏览页的一级频道和二级筛选。
+class SourceCategoryGroup {
+  const SourceCategoryGroup({this.title = '', required this.tabs});
+
+  final String title;
+  final List<SourceCategoryTab> tabs;
+}
+
 /// 所有数据源的契约。应用本身不内置任何音频内容。
 abstract class ContentSource {
   String get id;
@@ -28,6 +44,20 @@ abstract class ContentSource {
   bool get supportsCatalog;
   bool get supportsImport;
   List<String> get categories => const <String>[];
+
+  /// 两级目录。旧源默认只有一个无标题分组，分类字符串保持不变。
+  Future<List<SourceCategoryGroup>> categoryGroups() async {
+    final List<String> oldCategories = categories;
+    if (oldCategories.isEmpty) return const <SourceCategoryGroup>[];
+    return <SourceCategoryGroup>[
+      SourceCategoryGroup(
+        tabs: <SourceCategoryTab>[
+          for (final String category in oldCategories)
+            SourceCategoryTab(title: category, value: category),
+        ],
+      ),
+    ];
+  }
 
   /// 源需要账号登录时返回 true。
   bool get needsLogin => false;

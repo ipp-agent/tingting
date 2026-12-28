@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:tingshu_app/app.dart';
 import 'package:tingshu_app/demo/demo_data.dart';
 import 'package:tingshu_app/models.dart';
 import 'package:tingshu_app/services/app_controller.dart';
@@ -43,6 +44,66 @@ class _BrokenSource extends ContentSource {
   @override
   Future<List<Book>> catalog({String category = '', int page = 1}) async {
     throw Exception('模拟站点不可达');
+  }
+
+  @override
+  Future<Playable> resolve(Book book, Chapter chapter) =>
+      throw UnimplementedError();
+}
+
+/// 可记录目录参数的两级分类假源。
+class _GroupedSource extends ContentSource {
+  _GroupedSource({this.id = 'groups', this.needsLogin = false});
+
+  @override
+  final String id;
+
+  @override
+  final bool needsLogin;
+
+  final List<String> catalogCategories = <String>[];
+
+  @override
+  String get name => '分组源';
+
+  @override
+  String get description => '用于验证通用两级目录。';
+
+  @override
+  bool get supportsSearch => false;
+
+  @override
+  bool get supportsCatalog => true;
+
+  @override
+  bool get supportsImport => false;
+
+  @override
+  String get loginUrl => needsLogin ? 'https://example.com/login' : '';
+
+  @override
+  Future<List<SourceCategoryGroup>> categoryGroups() async =>
+      const <SourceCategoryGroup>[
+        SourceCategoryGroup(
+          title: '推荐',
+          tabs: <SourceCategoryTab>[
+            SourceCategoryTab(title: '有声小说', value: 'search:有声小说'),
+            SourceCategoryTab(title: '广播剧', value: 'search:广播剧'),
+          ],
+        ),
+        SourceCategoryGroup(
+          title: '我的',
+          tabs: <SourceCategoryTab>[
+            SourceCategoryTab(title: '收藏夹', value: 'account:favorites'),
+            SourceCategoryTab(title: '订阅合集', value: 'account:collections'),
+          ],
+        ),
+      ];
+
+  @override
+  Future<List<Book>> catalog({String category = '', int page = 1}) async {
+    catalogCategories.add(category);
+    return <Book>[];
   }
 
   @override
@@ -159,6 +220,17 @@ void main() {
     expect(find.text('最近收听'), findsOneWidget);
   });
 
+  testWidgets('LoginGate 位于 MaterialApp 的 Navigator 内', (
+    WidgetTester tester,
+  ) async {
+    final AppController app = await controller();
+    await tester.pumpWidget(TingshuApp(controller: app));
+    await tester.pumpAndSettle();
+
+    final BuildContext gateContext = tester.element(find.byType(LoginGate));
+    expect(Navigator.maybeOf(gateContext), isNotNull);
+  });
+
   testWidgets('播放页能打开待播放列表', (WidgetTester tester) async {
     final AppController app = await controller();
     loadDemoPlayback(app);
@@ -178,8 +250,8 @@ void main() {
 
   group('书源页的快捷取消订阅', () {
     /// 只装一个「永远失败」的书源，并把它标记为已添加。
-    Future<AppController> brokenController({_BrokenSource? source}) async {
-      final _BrokenSource target = source ?? _BrokenSource();
+    Future<AppController> brokenController({ContentSource? source}) async {
+      final ContentSource target = source ?? _BrokenSource();
       SharedPreferences.setMockInitialValues(<String, Object>{});
       final SharedPreferences prefs = await SharedPreferences.getInstance();
       final SettingsStore settings = SettingsStore(prefs);
@@ -221,6 +293,62 @@ void main() {
       await tester.tap(find.text('书源列表'));
       await tester.pumpAndSettle();
     }
+
+    testWidgets('两级目录显示频道和筛选，切换后传递正确分类值', (WidgetTester tester) async {
+      final _GroupedSource source = _GroupedSource();
+      final AppController app = await brokenController(source: source);
+      await pumpBrowse(tester, app, sourceId: source.id);
+
+      expect(find.text('推荐'), findsOneWidget);
+      expect(find.text('我的'), findsOneWidget);
+      expect(find.text('有声小说'), findsOneWidget);
+      expect(find.text('广播剧'), findsOneWidget);
+      expect(find.byType(ChoiceChip), findsNWidgets(2));
+      expect(source.catalogCategories, <String>['search:有声小说']);
+
+      await tester.tap(find.text('广播剧'));
+      await tester.pumpAndSettle();
+      expect(source.catalogCategories.last, 'search:广播剧');
+
+      await tester.tap(find.text('我的'));
+      await tester.pumpAndSettle();
+      expect(find.text('收藏夹'), findsOneWidget);
+      expect(source.catalogCategories.last, 'account:favorites');
+
+      await tester.tap(find.text('订阅合集'));
+      await tester.pumpAndSettle();
+      expect(source.catalogCategories.last, 'account:collections');
+    });
+
+    test('主动 openLogin 会设置 loginRequest，取消后清空', () async {
+      final _GroupedSource source = _GroupedSource(
+        id: 'account',
+        needsLogin: true,
+      );
+      final AppController app = await brokenController(source: source);
+
+      final Future<void> pending = app.openLogin(source.id);
+      expect(app.loginRequest.value?.sourceId, 'account');
+      expect(app.loginRequest.value?.url, 'https://example.com/login');
+      app.cancelLogin();
+      await pending;
+      expect(app.loginRequest.value, isNull);
+    });
+
+    testWidgets('书源页登录按钮使用当前三方源 id', (WidgetTester tester) async {
+      final _GroupedSource source = _GroupedSource(
+        id: 'shun_bilibili',
+        needsLogin: true,
+      );
+      final AppController app = await brokenController(source: source);
+      await pumpBrowse(tester, app, sourceId: source.id);
+
+      await tester.tap(find.byIcon(Icons.login_rounded));
+      await tester.pump();
+      expect(app.loginRequest.value?.sourceId, 'shun_bilibili');
+      app.cancelLogin();
+      await tester.pumpAndSettle();
+    });
 
     testWidgets('AppBar 溢出菜单里有取消订阅与在源仓库中管理', (WidgetTester tester) async {
       final AppController app = await brokenController();

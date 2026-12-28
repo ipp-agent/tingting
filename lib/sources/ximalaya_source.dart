@@ -47,10 +47,27 @@ class XimalayaSource extends ContentSource {
   bool get supportsSearch => true;
 
   @override
-  bool get supportsCatalog => false;
+  bool get supportsCatalog => true;
 
   @override
   bool get supportsImport => true;
+
+  static const Map<String, String> _channelTitles = <String, String>{
+    'youshengshu': '有声书',
+    'guangbojv': '广播剧',
+    'xiangsheng': '相声评书',
+    'ertong': '儿童',
+    'lishi': '历史',
+    'renwen': '人文',
+    'xiqu': '戏曲',
+    'qinggan': '情感生活',
+  };
+
+  List<SourceCategoryGroup>? _categoryGroupsCache;
+
+  @override
+  List<String> get categories =>
+      List<String>.unmodifiable(_channelTitles.values);
 
   @override
   String get loginUrl => 'https://www.ximalaya.com/';
@@ -86,6 +103,146 @@ class XimalayaSource extends ContentSource {
 
   Future<Map<String, dynamic>> _json(Uri uri) =>
       _http.getJson(uri, extraHeaders: _headers);
+
+  /// 拉取网页频道树，只保留听书场景需要的频道，并按固定顺序展示。
+  @override
+  Future<List<SourceCategoryGroup>> categoryGroups() async {
+    final List<SourceCategoryGroup>? cached = _categoryGroupsCache;
+    if (cached != null) return cached;
+    final Map<String, dynamic> json = await _json(
+      Uri.https('www.ximalaya.com', '/revision/category/allCategoryInfo'),
+    );
+    _checkRet(json, action: '读取频道目录');
+    final Object? data = json['data'];
+    if (data is! List) {
+      throw Exception('喜马拉雅频道目录格式无法识别，请稍后重试');
+    }
+
+    final Map<String, Map<String, dynamic>> channels =
+        <String, Map<String, dynamic>>{};
+    for (final dynamic section in data) {
+      if (section is! Map) continue;
+      final Object? rawChannels = section['categories'];
+      if (rawChannels is! List) continue;
+      for (final dynamic rawChannel in rawChannels) {
+        if (rawChannel is! Map) continue;
+        final String pinyin = '${rawChannel['pinyin'] ?? ''}';
+        if (!_channelTitles.containsKey(pinyin)) continue;
+        channels.putIfAbsent(
+          pinyin,
+          () => Map<String, dynamic>.from(rawChannel),
+        );
+      }
+    }
+
+    final List<SourceCategoryGroup> groups = <SourceCategoryGroup>[];
+    for (final MapEntry<String, String> entry in _channelTitles.entries) {
+      final Map<String, dynamic>? channel = channels[entry.key];
+      if (channel == null) continue;
+      final List<SourceCategoryTab> tabs = <SourceCategoryTab>[
+        SourceCategoryTab(title: '全部', value: '${entry.key}:'),
+      ];
+      final Object? rawSubcategories = channel['subcategories'];
+      if (rawSubcategories is List) {
+        for (final dynamic rawSubcategory in rawSubcategories) {
+          if (rawSubcategory is! Map) continue;
+          final String code = '${rawSubcategory['code'] ?? ''}';
+          if (code.isEmpty) continue;
+          tabs.add(
+            SourceCategoryTab(
+              title: '${rawSubcategory['displayValue'] ?? code}',
+              value: '${entry.key}:$code',
+            ),
+          );
+        }
+      }
+      final String displayName = '${channel['displayName'] ?? ''}';
+      groups.add(
+        SourceCategoryGroup(
+          title: displayName.isEmpty ? entry.value : displayName,
+          tabs: tabs,
+        ),
+      );
+    }
+    if (groups.isEmpty) {
+      throw Exception('喜马拉雅频道目录格式已变化，暂时没有可用频道');
+    }
+    _categoryGroupsCache = List<SourceCategoryGroup>.unmodifiable(groups);
+    return _categoryGroupsCache!;
+  }
+
+  /// 分类值为「频道:子分类」；全部子分类时冒号后为空。
+  @override
+  Future<List<Book>> catalog({String category = '', int page = 1}) async {
+    String channel = 'youshengshu';
+    String subcategory = '';
+    final String requested = category.trim();
+    if (requested.isNotEmpty) {
+      final int separator = requested.indexOf(':');
+      final String rawChannel = separator < 0
+          ? requested
+          : requested.substring(0, separator);
+      if (separator >= 0) subcategory = requested.substring(separator + 1);
+      channel = rawChannel;
+      for (final MapEntry<String, String> entry in _channelTitles.entries) {
+        if (rawChannel == entry.key || rawChannel == entry.value) {
+          channel = entry.key;
+          break;
+        }
+      }
+    }
+    final Map<String, dynamic> json = await _json(
+      Uri.https(
+        'www.ximalaya.com',
+        '/revision/category/queryCategoryPageAlbums',
+        <String, dynamic>{
+          'category': channel,
+          'subcategory': subcategory,
+          'meta': '',
+          'sort': '0',
+          'page': '$page',
+          'perPage': '30',
+        },
+      ),
+    );
+    _checkRet(json, action: '读取分类专辑');
+    final Object? data = json['data'];
+    if (data is! Map) {
+      throw Exception('喜马拉雅分类专辑格式无法识别，请稍后重试');
+    }
+    final Object? rawAlbums = data['albums'];
+    if (rawAlbums is! List) return <Book>[];
+    return rawAlbums
+        .whereType<Map<dynamic, dynamic>>()
+        .map((Map<dynamic, dynamic> item) => _bookFromCatalog(item, channel))
+        .where((Book book) => book.rawId.isNotEmpty && book.rawId != 'null')
+        .toList();
+  }
+
+  Book _bookFromCatalog(Map<dynamic, dynamic> item, String channel) {
+    final Object? albumId = item['albumId'];
+    final Object? finished = item['isFinished'];
+    final Object? trackCount = item['trackCount'];
+    // 网页分类接口用 2 表示已完结；部分响应也可能直接给布尔值。
+    final bool isFinished = finished == true || '$finished' == '2';
+    return Book.create(
+      sourceId: id,
+      rawId: '$albumId',
+      title: '${item['title'] ?? ''}',
+      author: '${item['anchorName'] ?? ''}',
+      coverUrl: TextUtils.fixUrl('${item['coverPath'] ?? ''}'),
+      description: <String>[
+        if (finished != null) isFinished ? '已完结' : '连载中',
+        if (trackCount != null) '$trackCount 集',
+      ].join(' · '),
+      sourceUrl: 'https://www.ximalaya.com/album/$albumId',
+      category: _channelTitles[channel] ?? channel,
+      extra: <String, dynamic>{
+        'albumId': '$albumId',
+        'isPaid': item['isPaid'] ?? false,
+      },
+    );
+  }
 
   @override
   Future<List<Book>> search(String keyword, {int page = 1}) async {

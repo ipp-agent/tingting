@@ -2,13 +2,11 @@
 
 ## 未发布（main）
 
-**原生 Android 版（Kotlin + Jetpack Compose + Media3）**
+**项目拆分：原生版独立为 tingting-native 仓库**
 
-- 新增独立 Gradle 工程 `native/`（包名仍为 `com.tinghu.tingshu_app`，首次启动自动迁移 Flutter 版的设置、收藏与播放历史），Flutter 应用原样保留
-- Kotlin 重写全部播放与浏览逻辑：Material 3 界面（书架、发现、搜索、播放页、书源管理、设置）、Media3 ExoPlayer 播放引擎 + MediaSession 前台服务（通知栏/锁屏/耳机上一章下一章）、睡眠定时淡出、倍速、音效与音量增强、自动连播、跳过片头片尾、播放进度记录
-- 已移植数据源：央视网、云听、念音 CMS 系、悦听、评书随身听、听听 FM、Podcast、自定义 RSS、本地文件、WebDAV、JSON 规则动态源引擎（含 Internet Archive / radio-browser / librivox 内置预设）；需登录源与 JS/ZIP 插件源标注为暂不支持
-- 新增 `.github/workflows/native.yml`（标签 `native-v*` 触发构建与发布），`native/README.md` 记录构建方法与已知限制
-- 单元测试 106 个（播放逻辑 18、数据源 88），本地 `assembleDebug` / `assembleRelease` 构建通过（release APK 16.8 MB）
+- Kotlin 原生版（Kotlin + Jetpack Compose + Media3）从本仓库的 `native/` 目录拆出，作为独立仓库维护：[ipp-agent/tingting-native](https://github.com/ipp-agent/tingting-native)
+- 本仓库仅保留 Flutter 版（`lib/`、`android/`、`test/`、`pubspec.yaml` 等），原生版 CI 文件 `native.yml` 同步移除；`native-v1.16.0` 标签与 Release 保留作为迁移记录
+- 原生版新版本继续使用同一包名 `com.tinghu.tingshu_app`，可覆盖安装并自动迁移 Flutter 版数据
 
 **关闭 R8，保留 --obfuscate**
 

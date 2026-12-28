@@ -3,10 +3,8 @@
 > 一款**插件化数据源**的 Android 听书应用。应用本身不附带任何内容，听什么由你启用的数据源决定。
 
 [![Build & Release](https://github.com/ipp-agent/tingting/actions/workflows/build.yml/badge.svg)](https://github.com/ipp-agent/tingting/actions/workflows/build.yml)
-[![Native Android](https://github.com/ipp-agent/tingting/actions/workflows/native.yml/badge.svg)](https://github.com/ipp-agent/tingting/actions/workflows/native.yml)
 ![Flutter](https://img.shields.io/badge/Flutter-3.50-02569B?logo=flutter&logoColor=white)
 ![Dart](https://img.shields.io/badge/Dart-3.14-0175C2?logo=dart&logoColor=white)
-![Kotlin](https://img.shields.io/badge/Kotlin-2.0-7F52FF?logo=kotlin&logoColor=white)
 ![Platform](https://img.shields.io/badge/Platform-Android-3DDC84?logo=android&logoColor=white)
 
 <table>
@@ -28,7 +26,7 @@
 
 拾音听书把「内容」和「客户端」拆成两层：客户端只负责发现、目录、播放、书架这些通用能力，所有书籍和音频都由实现了 `ContentSource` 接口的数据源提供。新增一个站点，只需要写一个数据源类并在注册表里加一行，界面和播放链路都不用改。
 
-> **Kotlin 原生版**：仓库的 [`native/`](native/) 目录是一套用 **Kotlin + Jetpack Compose + Media3** 重写的原生 Android 实现，与 Flutter 版并行开发（共用同一包名 `com.tinghu.tingshu_app`）。它保留全部内置数据源、聚合搜索、自动连播、收藏/历史/书签/统计与主题设置，并能在首次启动时自动迁移 Flutter 版的数据；通知栏/锁屏/耳机控制由 Media3 前台服务原生实现。构建、签名与发布说明见 [native/README.md](native/README.md)，标签 `native-v*` 触发原生版 APK 发布。
+> **本仓库是 Flutter 版**。同一应用的 **Kotlin 原生版**（Kotlin + Jetpack Compose + Media3，共用包名 `com.tinghu.tingshu_app`，可覆盖安装并自动迁移本版数据）已独立为另一个仓库：[ipp-agent/tingting-native](https://github.com/ipp-agent/tingting-native)。本仓库从 2026-12-28 起不再包含原生代码；此前 `native-v1.16.0` 标签与 Release 仍保留，作为迁移记录。
 
 **应用出厂不启用任何书源**：所有内容源都要在「源仓库」里勾选或导入（首页空态有入口，抽屉 → 源仓库），随时可移除。仓库里内置的是**实现**，不是内容；`presets/` 里的规则既是**可导入的示例**，也随应用编译成**三份内置公开源**（Radio Browser、Internet Archive、LibriVox，默认同样不启用），都不构成默认可用内容。
 

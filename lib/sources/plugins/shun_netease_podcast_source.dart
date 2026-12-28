@@ -88,13 +88,14 @@ class ShunNeteasePodcastSource extends ContentSource {
       throw Exception('$name 不支持分类：$selected');
     }
     final int offset = ((page < 1 ? 1 : page) - 1) * 30;
+    final Map<String, String> parameters = <String, String>{
+      'limit': '30',
+      'offset': '$offset',
+    };
+    if (categoryId != null) parameters['cateId'] = categoryId;
     final Map<String, dynamic> response = await _api(
       categoryId == null ? '/djradio/hot/v1' : '/djradio/hot',
-      <String, String>{
-        if (categoryId != null) 'cateId': categoryId,
-        'limit': '30',
-        'offset': '$offset',
-      },
+      parameters,
     );
     return _list(response['djRadios']).map(_book).whereType<Book>().toList();
   }

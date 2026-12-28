@@ -54,17 +54,16 @@ class ShunCctvNewsSource extends ContentSource {
     required int mode,
     String? date,
   }) {
-    return Uri.parse(_listApi).replace(
-      queryParameters: <String, String>{
-        'id': _topic,
-        'serviceId': 'tvcctv',
-        'n': '$count',
-        'sort': sort,
-        'mode': '$mode',
-        'p': '$page',
-        if (date != null) 'd': date,
-      },
-    );
+    final Map<String, String> parameters = <String, String>{
+      'id': _topic,
+      'serviceId': 'tvcctv',
+      'n': '$count',
+      'sort': sort,
+      'mode': '$mode',
+      'p': '$page',
+    };
+    if (date != null) parameters['d'] = date;
+    return Uri.parse(_listApi).replace(queryParameters: parameters);
   }
 
   @override

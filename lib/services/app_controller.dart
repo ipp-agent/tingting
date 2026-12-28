@@ -18,6 +18,7 @@ import '../sources/smb_source.dart';
 import '../sources/source.dart';
 import 'app_mcp_service.dart';
 import 'audio_cache.dart';
+import 'builtin_rules.dart';
 import 'cloud_sync_manager.dart';
 import 'custom_source_store.dart';
 import 'library_store.dart';
@@ -155,7 +156,17 @@ class AppController extends ChangeNotifier {
       engineFactory: () => FlutterJsEngine(),
     );
 
+    // presets/ 里的规则随应用编译进来，注册成 builtin_ 前缀的内置源；
+    // 加载失败不影响启动（load 内部已逐份兜底）。
+    final List<SourceRule> builtinRules = await BuiltinRules.load();
+
     registry
+      ..replaceByPrefix(
+        'builtin_',
+        builtinRules
+            .map((SourceRule rule) => DynamicSource(rule, idPrefix: 'builtin_'))
+            .toList(),
+      )
       ..replaceByPrefix(
         'custom_',
         customSources.rules

@@ -157,9 +157,14 @@ class SourceCatalogPage extends StatelessWidget {
               _label(context, '高级源（需要账号登录）'),
               for (final ContentSource source in app.sources)
                 if (source.needsLogin) _advancedTile(context, app, source),
+              _label(context, '内置内容源（公开接口）'),
+              for (final ContentSource source in app.sources)
+                if (source.id.startsWith('builtin_'))
+                  _basicTile(context, app, source),
               _label(context, '基础源（用户自有存储）'),
               for (final ContentSource source in app.sources)
-                if (!source.needsLogin) _basicTile(context, app, source),
+                if (!source.needsLogin && !source.id.startsWith('builtin_'))
+                  _basicTile(context, app, source),
             ],
           );
         },

@@ -12,15 +12,22 @@ import 'source_rule.dart';
 /// 软件本身不带内容，用户可以在「自定义书源」里粘贴一份规则，
 /// 由它来描述搜索、目录、详情与音频地址怎么取。
 class DynamicSource extends ContentSource {
-  DynamicSource(this.rule, {AppHttpClient? httpClient})
-    : _http = httpClient ?? AppHttpClient();
+  DynamicSource(
+    this.rule, {
+    AppHttpClient? httpClient,
+    this.idPrefix = 'custom_',
+  }) : _http = httpClient ?? AppHttpClient();
 
   final SourceRule rule;
   final AppHttpClient _http;
 
+  /// 注册时的 id 前缀：用户自定义规则是 `custom_`，随应用编译的内置规则是
+  /// `builtin_`，两条通道互不覆盖。
+  final String idPrefix;
+
   /// 加前缀，避免和内置源 id 撞车。
   @override
-  String get id => 'custom_${rule.id}';
+  String get id => '$idPrefix${rule.id}';
 
   @override
   String get name => rule.name;

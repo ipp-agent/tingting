@@ -63,14 +63,9 @@ android {
                 } else {
                     signingConfigs.getByName("debug")
                 }
-            // 打开 R8 代码收缩与资源收缩：classes.dex 与 res/ 里没用到的部分会被去掉。
-            // 规则见 proguard-rules.pro，重点保留 JNI 与反射入口。
-            isMinifyEnabled = true
-            isShrinkResources = true
-            proguardFiles(
-                getDefaultProguardFile("proguard-android-optimize.txt"),
-                "proguard-rules.pro",
-            )
+            // 这里不开启 R8（isMinifyEnabled）。实测在保留 Flutter 引擎反射入口的前提下，
+            // R8 无法收缩引擎代码，反而因类合并与内联让 classes.dex 从 2.58 MB 涨到 3.15 MB、
+            // res 从 1.10 MB 涨到 1.20 MB，净增约 0.67 MB。体积收益来自 --obfuscate，与 R8 无关。
         }
     }
 }

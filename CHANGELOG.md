@@ -1,5 +1,14 @@
 # 版本记录
 
+## 未发布（main）
+
+**关闭 R8，保留 --obfuscate**
+
+- 实测结论：在必须保留 Flutter 引擎反射入口的前提下，R8 无法收缩引擎代码，反而因类合并与内联让 `classes.dex` 从 2.58 MB 涨到 3.15 MB、`res/` 从 1.10 MB 涨到 1.20 MB，净增约 0.67 MB
+- 因此关闭 `isMinifyEnabled` / `isShrinkResources`，删除 `proguard-rules.pro`；体积收益全部来自 `--obfuscate`（`libapp.so` 9.90 → 9.19 MB）
+- 预期 arm64 包 24.3 MB → 约 22.5 MB
+- 原生库压缩存储（`jniLibs.useLegacyPackaging`）暂不启用：实测可把 21.15 MB 原生库压到 9.10 MB、整包降到约 11 MB，但会增加安装后占用并让首次启动略慢，留作可选开关
+
 ## 1.15.2 — 2026-12-28
 
 **减小安装包体积**

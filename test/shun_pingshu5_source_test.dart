@@ -1,9 +1,17 @@
+import 'dart:convert';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:tingshu_app/models.dart';
 import 'package:tingshu_app/services/http_client.dart';
 import 'package:tingshu_app/sources/plugins/shun_pingshu5_source.dart';
+
+http.Response _htmlResponse(String body) => http.Response.bytes(
+  utf8.encode(body),
+  200,
+  headers: <String, String>{'content-type': 'text/html; charset=utf-8'},
+);
 
 void main() {
   test('单田芳评书网分类、详情和音频解析可用', () async {
@@ -13,24 +21,21 @@ void main() {
         client: MockClient((http.Request request) async {
           requests.add(request.url);
           if (request.url.path == '/pbook/') {
-            return http.Response(
+            return _htmlResponse(
               '<ul class="pop-books2"><li><img src="/cover.jpg">'
               '<div class="caption"><a href="/book/1">经典评书</a>'
               '<span>书目简介</span></div></li></ul>',
-              200,
             );
           }
           if (request.url.path == '/book/1') {
-            return http.Response(
+            return _htmlResponse(
               '<div class="book-list"><ul><li>'
               '<a href="/play/1">第一回</a></li></ul></div>',
-              200,
             );
           }
           if (request.url.path == '/play/1') {
-            return http.Response(
+            return _htmlResponse(
               '<audio><source src="//media.example/episode.mp3"></audio>',
-              200,
             );
           }
           throw StateError('Unexpected URL: ${request.url}');

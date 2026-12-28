@@ -7,6 +7,12 @@ import 'package:tingshu_app/models.dart';
 import 'package:tingshu_app/services/http_client.dart';
 import 'package:tingshu_app/sources/plugins/shun_xinli_fm_source.dart';
 
+http.Response _htmlResponse(String body) => http.Response.bytes(
+  utf8.encode(body),
+  200,
+  headers: <String, String>{'content-type': 'text/html; charset=utf-8'},
+);
+
 http.Response _json(Map<String, dynamic> value) => http.Response(
   jsonEncode(value),
   200,
@@ -19,12 +25,11 @@ void main() {
       httpClient: AppHttpClient(
         client: MockClient((http.Request request) async {
           if (request.url.path == '/search' || request.url.path == '/tagshow') {
-            return http.Response(
+            return _htmlResponse(
               '<a href="/1" data-pk="1" class="broadcast">'
               '<img src="https://img.example/cover!80"></a>'
               '<a class="broadcast broadcast_title">节目 &amp; 标题</a>'
               '<span>主播 测试主播</span>',
-              200,
             );
           }
           if (request.url.path == '/broadcast-pk-list') {

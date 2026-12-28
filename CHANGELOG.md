@@ -1,21 +1,33 @@
 # 版本记录
 
+## 1.13.1 — 2026-12-28
+
+**新增**
+
+- 新增 LibriVox 公版有声书 JSON 预设：官方目录搜索、章节列表与公开 MP3 直连，默认不启用
+
+**文档与来源**
+
+- README 与 `docs/custom-sources.md` 同步：新增 LibriVox 内置源说明
+- 调研文档补充 LibriVox API 验证边界与公开项目来源致谢
+
+**测试** 292 → 293
+
 ## 1.13.0 — 2026-12-28
 
 **presets/ 规则升级为内置源**
 
-- `radio-browser.json`、`internet-archive.json`、`librivox.json` 通过 `assets` 打包进应用，启动时解析成 `DynamicSource` 并以 `builtin_` 前缀注册
+- `radio-browser.json`、`internet-archive.json` 通过 `assets` 打包进应用，启动时解析成 `DynamicSource` 并以 `builtin_` 前缀注册（`builtin_radio_browser`、`builtin_internet_archive`）
 - 源仓库新增分组「内置内容源（公开接口）」，与其他内置源一样可自行勾选启用，**默认仍不启用**
 - `DynamicSource` 构造函数新增可选 `idPrefix`（默认 `custom_`），内置与自定义通道互不覆盖
-- 新增 LibriVox 公版有声书 JSON 预设：官方目录搜索、章节列表与公开 MP3 直连，默认不启用
 - 删除 `presets/apple-podcasts.json`（与内置 `PodcastSource` 重复且更弱）与 `presets/index.json`（纯说明清单，无代码引用）
 - 内置规则仍保持纯 JSON：站点变化时改规则即可，无需改 Dart 代码
 
 **文档**
 
-- README 与 `docs/custom-sources.md` 同步：presets 既是可导入示例，也是内置公开源；补充 LibriVox API 与公开项目来源致谢
+- README 与 `docs/custom-sources.md` 同步：presets 既是可导入示例，也是内置的两份公开源
 
-**测试** 292 → 293
+**测试** 291 → 292
 
 ## 1.12.2 — 2026-12-28
 

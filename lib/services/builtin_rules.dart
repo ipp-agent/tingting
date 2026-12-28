@@ -17,6 +17,7 @@ class BuiltinRules {
   static const List<String> files = <String>[
     'presets/radio-browser.json',
     'presets/internet-archive.json',
+    'presets/librivox.json',
   ];
 
   /// 逐份读取并校验，单份出错只跳过它，不影响启动。

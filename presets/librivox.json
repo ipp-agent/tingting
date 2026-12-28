@@ -1,0 +1,28 @@
+{
+  "id": "librivox",
+  "name": "LibriVox 公版有声书",
+  "group": "预设 · 公版有声书",
+  "description": "志愿者朗读的公版有声书；公开目录搜索，分章 MP3 直连",
+  "home": "https://librivox.org",
+  "search": {
+    "url": "/api/feed/audiobooks/?title={keyword}&format=json&extended=1&coverart=1&limit=20",
+    "items": "$.books[*]",
+    "id": "$.id",
+    "title": "$.title",
+    "cover": "$.coverart_thumbnail",
+    "description": "$.description"
+  },
+  "detail": {
+    "url": "/api/feed/audiobooks/?id={id}&format=json&extended=1&coverart=1",
+    "title": "$.books[0].title",
+    "cover": "$.books[0].coverart_thumbnail",
+    "description": "$.books[0].description",
+    "chapters": "$.books[0].sections[*]",
+    "chapterId": "$.section_number",
+    "chapterTitle": "$.title",
+    "chapterUrl": "$.listen_url"
+  },
+  "play": {
+    "audio": "{chapterUrl}"
+  }
+}

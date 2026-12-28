@@ -1,12 +1,13 @@
 # 版本记录
 
-## 1.15.1 — 2026-12-28
+## 1.15.2 — 2026-12-28
 
 **减小安装包体积**
 
 - 构建加 `--obfuscate`：去掉 Dart 符号名，`libapp.so` 随之变小；堆栈还原依赖 CI 已归档的 `build/symbols`
 - release 打开 R8 代码收缩与资源收缩（`isMinifyEnabled` / `isShrinkResources`），此前 `classes.dex` 与 `res/` 完全没有收缩
 - 新增 `android/app/proguard-rules.pro`：保留 Flutter 引擎与插件反射入口、JNI 的 native 方法名、SMB 的 `jcifs` 配置类，避免收缩后运行时报 `UnsatisfiedLinkError`
+- R8 对 Flutter 延迟分发组件引用的 Play Core 类报缺失错误，加 `-dontwarn com.google.android.play.core.**`（本应用不做 AAB 动态分发）
 
 体积构成（1.15.0 arm64 包 24.3 MB）：`libflutter.so` 11.4 MB、`libapp.so` 9.9 MB、`classes.dex` 2.6 MB、`res/` 1.1 MB，其余为 QuickJS 运行时与资源。原生库默认不压缩存储。
 

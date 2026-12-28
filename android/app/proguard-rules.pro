@@ -37,3 +37,8 @@
 -dontwarn org.openjsse.**
 -dontwarn java.beans.**
 -dontwarn javax.annotation.**
+
+# Flutter 的延迟分发组件（FlutterPlayStoreSplitApplication / PlayStoreDeferredComponentManager）
+# 引用了 Play Core 的类。本应用不做 AAB 动态功能分发，也没依赖 play-core，
+# 这些类在编译期本来就缺失；R8 默认会把缺失类当错误，这里显式忽略。
+-dontwarn com.google.android.play.core.**

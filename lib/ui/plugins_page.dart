@@ -8,6 +8,7 @@ import 'package:material_ui/material_ui.dart';
 import '../services/plugin_store.dart';
 import '../sources/plugins/js_engine_adapter.dart';
 import '../sources/plugins/plugin_package.dart';
+import '../sources/plugins/shun_sources_v57_adapter.dart';
 import 'widgets.dart';
 
 class PluginsPage extends StatefulWidget {
@@ -69,9 +70,12 @@ class _PluginsPageState extends State<PluginsPage> {
         fileName: file.name,
       );
       _toast(
-        imported.package.warning == null
-            ? '已导入 ${imported.manifest.name} ${imported.manifest.version}'
-            : '已导入 ${imported.manifest.name}；${imported.package.warning}',
+        <String>[
+          '已导入 ${imported.manifest.name} ${imported.manifest.version}',
+          if (ShunSourcesV57Adapter.supports(imported.package))
+            ShunSourcesV57Adapter.testMessage,
+          if (imported.package.warning != null) imported.package.warning!,
+        ].join('；'),
       );
     } catch (error) {
       _toast('导入失败：$error');
@@ -120,7 +124,13 @@ class _PluginsPageState extends State<PluginsPage> {
     setState(() => _busy = true);
     try {
       final PluginInstallation imported = await _store.importUrl(url);
-      _toast('已导入 ${imported.manifest.name} ${imported.manifest.version}');
+      _toast(
+        <String>[
+          '已导入 ${imported.manifest.name} ${imported.manifest.version}',
+          if (ShunSourcesV57Adapter.supports(imported.package))
+            ShunSourcesV57Adapter.testMessage,
+        ].join('；'),
+      );
     } catch (error) {
       _toast('URL 导入失败：$error');
     } finally {

@@ -33,6 +33,9 @@ class MultiWebDavSource extends ContentSource {
   String get group => '本地与网盘';
 
   @override
+  bool get isPersonalResource => true;
+
+  @override
   String get description => '汇总多个 WebDAV 账号，每个目录作为一本书。';
 
   @override

@@ -23,6 +23,9 @@ class MultiLocalSource extends ContentSource {
   String get group => '本地与网盘';
 
   @override
+  bool get isPersonalResource => true;
+
+  @override
   bool get supportsSearch => true;
 
   @override

@@ -14,19 +14,9 @@ import 'widgets.dart';
 
 /// 首页「书源」。
 ///
-/// 客户端本身不带内容：这里列出的每一项都是一个数据源，点进去就是那个源的
-/// 具体内容（它自己声明的模块 / 分类）。本地音频、WebDAV 也在这张列表里，
-/// 不单独做「本地书库」——它们只是书源的一种。
+/// 公开站点源与用户自己的订阅、文件和存储源分开显示。
 class SourcesPage extends StatelessWidget {
   const SourcesPage({super.key});
-
-  static const List<String> _groupOrder = <String>[
-    '在线内容',
-    '电台直播',
-    '播客与订阅',
-    '网页听书',
-    '本地与网盘',
-  ];
 
   Future<void> _import(BuildContext context) async {
     final AppController app = AppScope.of(context);
@@ -135,23 +125,26 @@ class SourcesPage extends StatelessWidget {
     BuildContext context,
     List<ContentSource> sources,
   ) {
-    final Map<String, List<ContentSource>> grouped =
-        <String, List<ContentSource>>{};
-    for (final ContentSource source in sources) {
-      grouped.putIfAbsent(source.group, () => <ContentSource>[]).add(source);
-    }
-    final List<String> groups = <String>[
-      ..._groupOrder.where(grouped.containsKey),
-      ...grouped.keys.where((String key) => !_groupOrder.contains(key)),
-    ];
-
+    final Map<String, List<ContentSource>> groups =
+        <String, List<ContentSource>>{
+          '公开站点源': sources
+              .where((ContentSource source) => !source.isPersonalResource)
+              .toList(),
+          '自有资源': sources
+              .where((ContentSource source) => source.isPersonalResource)
+              .toList(),
+        };
     final List<Widget> slivers = <Widget>[];
     int index = 0;
-    for (final String group in groups) {
-      final List<ContentSource> items = grouped[group]!;
+    for (final MapEntry<String, List<ContentSource>> group in groups.entries) {
+      final List<ContentSource> items = group.value;
+      if (items.isEmpty) continue;
       slivers.add(
         SliverToBoxAdapter(
-          child: SectionHeader(title: group, subtitle: '${items.length} 个书源'),
+          child: SectionHeader(
+            title: group.key,
+            subtitle: '${items.length} 个书源',
+          ),
         ),
       );
       slivers.add(

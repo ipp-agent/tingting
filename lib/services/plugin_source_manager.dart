@@ -4,11 +4,12 @@ import 'package:flutter/foundation.dart';
 
 import '../sources/plugins/js_engine_adapter.dart';
 import '../sources/plugins/js_plugin_source.dart';
+import '../sources/plugins/shun_sources_v57_adapter.dart';
 import '../sources/registry.dart';
 import '../sources/source.dart';
 import 'plugin_store.dart';
 
-/// 将启用的 ZIP/JS 包加载为真实内容源，并负责引擎生命周期。
+/// 将启用的 ZIP/JS 包和已知兼容包加载为内容源，并负责引擎生命周期。
 class PluginSourceManager extends ChangeNotifier {
   PluginSourceManager({
     required this.store,
@@ -61,11 +62,19 @@ class PluginSourceManager extends ChangeNotifier {
     final int generation = ++_generation;
     _signature = _currentSignature();
     final List<ContentSource> sources = <ContentSource>[];
+    final List<ContentSource> adaptedSources = <ContentSource>[];
     final List<JsEngineAdapter> engines = <JsEngineAdapter>[];
     final Map<String, String> errors = <String, String>{};
 
     for (final PluginInstallation installation in store.plugins) {
       if (!installation.enabled) continue;
+      final List<ContentSource>? adapted = ShunSourcesV57Adapter.adapt(
+        installation.package,
+      );
+      if (adapted != null) {
+        adaptedSources.addAll(adapted);
+        continue;
+      }
       final JsEngineAdapter engine = engineFactory();
       try {
         final List<JsPluginSource> loaded = await JsPluginSource.load(
@@ -91,6 +100,7 @@ class PluginSourceManager extends ChangeNotifier {
       ..clear()
       ..addAll(engines);
     registry.replaceByPrefix('js_', sources);
+    registry.replaceByPrefix('shun_', adaptedSources);
     _loadErrors
       ..clear()
       ..addAll(errors);
@@ -107,6 +117,7 @@ class PluginSourceManager extends ChangeNotifier {
     _generation += 1;
     store.removeListener(_onStoreChanged);
     registry.replaceByPrefix('js_', const <ContentSource>[]);
+    registry.replaceByPrefix('shun_', const <ContentSource>[]);
     final List<JsEngineAdapter> engines = List<JsEngineAdapter>.of(_engines);
     _engines.clear();
     unawaited(

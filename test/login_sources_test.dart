@@ -6,6 +6,8 @@ import 'package:http/testing.dart';
 import 'package:tingshu_app/models.dart';
 import 'package:tingshu_app/services/http_client.dart';
 import 'package:tingshu_app/sources/bilibili_source.dart';
+import 'package:tingshu_app/sources/registry.dart';
+import 'package:tingshu_app/sources/source.dart';
 import 'package:tingshu_app/sources/ximalaya_source.dart';
 import 'package:tingshu_app/sources/ximalaya_crypto.dart';
 
@@ -192,6 +194,40 @@ void main() {
       expect(XimalayaSource().loginCookieKeys, isNot(contains('xmst')));
       expect(XimalayaSource().signatureHeader, 'xm-sign');
     });
+  });
+
+  test('默认源列表不再注册登录高级源，个人订阅和存储源归入自有资源', () {
+    final List<ContentSource> sources = SourceRegistry().sources;
+    final Set<String> ids = sources
+        .map((ContentSource source) => source.id)
+        .toSet();
+
+    expect(ids, isNot(contains('bilibili')));
+    expect(ids, isNot(contains('ximalaya')));
+    expect(
+      sources
+          .singleWhere((ContentSource source) => source.id == 'custom_rss')
+          .isPersonalResource,
+      isTrue,
+    );
+    expect(
+      sources
+          .singleWhere((ContentSource source) => source.id == 'local')
+          .isPersonalResource,
+      isTrue,
+    );
+    expect(
+      sources
+          .singleWhere((ContentSource source) => source.id == 'webdav')
+          .isPersonalResource,
+      isTrue,
+    );
+    expect(
+      sources
+          .singleWhere((ContentSource source) => source.id == 'podcast')
+          .isPersonalResource,
+      isFalse,
+    );
   });
 
   group('哔哩哔哩源', () {

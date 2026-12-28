@@ -10,6 +10,9 @@ class LocalSource extends ContentSource {
   @override
   String get group => '本地与网盘';
 
+  @override
+  bool get isPersonalResource => true;
+
   SourceContext _context = const SourceContext();
 
   @override

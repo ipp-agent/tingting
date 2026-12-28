@@ -97,7 +97,7 @@ class SourceCatalogPage extends StatelessWidget {
               Padding(
                 padding: const EdgeInsets.fromLTRB(4, 0, 4, 12),
                 child: Text(
-                  '应用不带任何内容源。所有书源都由你导入或编写 JSON 规则；'
+                  '公开站点源和自有资源分开管理。可导入 JSON 规则，'
                   '添加后随时可以编辑或移除。',
                   style: theme.textTheme.bodySmall!.copyWith(
                     color: scheme.onSurfaceVariant,
@@ -141,30 +141,31 @@ class SourceCatalogPage extends StatelessWidget {
                   ),
                 ],
               ),
-              _label(context, '我的书源（可编辑）'),
+              _label(context, '公开站点源'),
+              for (final ContentSource source in app.sources)
+                if (!source.isPersonalResource &&
+                    !source.id.startsWith('custom_'))
+                  _basicTile(context, app, source),
               for (final SourceRule rule in app.customSources.rules)
-                _ruleTile(context, rule),
-              if (app.customSources.rules.isEmpty)
+                _ruleTile(context, app, rule),
+              if (!app.sources.any(
+                    (ContentSource source) =>
+                        !source.isPersonalResource &&
+                        !source.id.startsWith('custom_'),
+                  ) &&
+                  app.customSources.rules.isEmpty)
                 Padding(
                   padding: const EdgeInsets.fromLTRB(4, 0, 4, 4),
                   child: Text(
-                    '还没有书源。用上面三个入口添加一个试试。',
+                    '还没有公开站点源。用上面的入口导入或编写规则。',
                     style: theme.textTheme.bodySmall!.copyWith(
                       color: scheme.onSurfaceVariant,
                     ),
                   ),
                 ),
-              _label(context, '高级源（需要账号登录）'),
+              _label(context, '自有资源'),
               for (final ContentSource source in app.sources)
-                if (source.needsLogin) _advancedTile(context, app, source),
-              _label(context, '内置内容源（公开接口）'),
-              for (final ContentSource source in app.sources)
-                if (source.id.startsWith('builtin_'))
-                  _basicTile(context, app, source),
-              _label(context, '基础源（用户自有存储）'),
-              for (final ContentSource source in app.sources)
-                if (!source.needsLogin && !source.id.startsWith('builtin_'))
-                  _basicTile(context, app, source),
+                if (source.isPersonalResource) _basicTile(context, app, source),
             ],
           );
         },
@@ -185,9 +186,11 @@ class SourceCatalogPage extends StatelessWidget {
     );
   }
 
-  Widget _ruleTile(BuildContext context, SourceRule rule) {
+  Widget _ruleTile(BuildContext context, AppController app, SourceRule rule) {
     final ThemeData theme = Theme.of(context);
     final ColorScheme scheme = theme.colorScheme;
+    final String sourceId = 'custom_${rule.id}';
+    final bool added = app.settings.isEnabled(sourceId);
     return Padding(
       padding: const EdgeInsets.only(bottom: 10),
       child: Material(
@@ -220,70 +223,16 @@ class SourceCatalogPage extends StatelessWidget {
                 icon: const Icon(Icons.delete_outline_rounded),
                 onPressed: () => confirmDeleteSource(context, rule),
               ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-
-  Widget _advancedTile(
-    BuildContext context,
-    AppController app,
-    ContentSource source,
-  ) {
-    final ThemeData theme = Theme.of(context);
-    final ColorScheme scheme = theme.colorScheme;
-    final bool added = app.settings.isEnabled(source.id);
-    final bool loggedIn = app.logins.isLoggedIn(source.id);
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 10),
-      child: Material(
-        color: AppTheme.containerOf(scheme),
-        borderRadius: BorderRadius.circular(AppTheme.rLg),
-        clipBehavior: Clip.antiAlias,
-        child: ListTile(
-          contentPadding: const EdgeInsets.fromLTRB(12, 6, 8, 6),
-          leading: Icon(
-            loggedIn
-                ? Icons.verified_user_outlined
-                : Icons.account_circle_outlined,
-            color: loggedIn ? scheme.primary : scheme.onSurfaceVariant,
-          ),
-          title: Text(source.name, style: theme.textTheme.titleSmall),
-          subtitle: Text(
-            '$source.description\n'
-            '${loggedIn ? "已登录" : "未登录 · 添加后播放时会自动打开登录页"}',
-            style: theme.textTheme.bodySmall!.copyWith(
-              color: scheme.onSurfaceVariant,
-            ),
-          ),
-          isThreeLine: true,
-          trailing: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: <Widget>[
-              if (added && loggedIn)
-                IconButton(
-                  tooltip: '退出登录',
-                  icon: const Icon(Icons.logout_outlined),
-                  onPressed: () => app.logout(source.id),
-                ),
-              if (added && !loggedIn)
-                IconButton(
-                  tooltip: '登录',
-                  icon: const Icon(Icons.login_rounded),
-                  onPressed: () => app.openLogin(source.id),
-                ),
               added
                   ? OutlinedButton(
                       onPressed: () async {
-                        await app.settings.setSourceEnabled(source.id, false);
+                        await app.settings.setSourceEnabled(sourceId, false);
                       },
                       child: const Text('移除'),
                     )
                   : FilledButton(
                       onPressed: () async {
-                        await app.settings.setSourceEnabled(source.id, true);
+                        await app.settings.setSourceEnabled(sourceId, true);
                       },
                       child: const Text('添加'),
                     ),
@@ -302,6 +251,7 @@ class SourceCatalogPage extends StatelessWidget {
     final ThemeData theme = Theme.of(context);
     final ColorScheme scheme = theme.colorScheme;
     final bool added = app.settings.isEnabled(source.id);
+    final bool loggedIn = app.logins.isLoggedIn(source.id);
     return Padding(
       padding: const EdgeInsets.only(bottom: 10),
       child: Material(
@@ -317,19 +267,34 @@ class SourceCatalogPage extends StatelessWidget {
               color: scheme.onSurfaceVariant,
             ),
           ),
-          trailing: added
-              ? OutlinedButton(
-                  onPressed: () async {
-                    await app.settings.setSourceEnabled(source.id, false);
-                  },
-                  child: const Text('移除'),
-                )
-              : FilledButton(
-                  onPressed: () async {
-                    await app.settings.setSourceEnabled(source.id, true);
-                  },
-                  child: const Text('添加'),
+          trailing: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: <Widget>[
+              if (added && source.needsLogin)
+                IconButton(
+                  tooltip: loggedIn ? '退出登录' : '登录',
+                  icon: Icon(
+                    loggedIn ? Icons.logout_outlined : Icons.login_rounded,
+                  ),
+                  onPressed: () => loggedIn
+                      ? app.logout(source.id)
+                      : app.openLogin(source.id),
                 ),
+              added
+                  ? OutlinedButton(
+                      onPressed: () async {
+                        await app.settings.setSourceEnabled(source.id, false);
+                      },
+                      child: const Text('移除'),
+                    )
+                  : FilledButton(
+                      onPressed: () async {
+                        await app.settings.setSourceEnabled(source.id, true);
+                      },
+                      child: const Text('添加'),
+                    ),
+            ],
+          ),
         ),
       ),
     );

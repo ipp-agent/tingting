@@ -1,0 +1,39 @@
+# R8 收缩规则。
+#
+# 目标是把 classes.dex 与 res/ 里没用到的部分去掉（release 包原本没开收缩）。
+# 插件大量依赖「按名字反射 / JNI 查找」，所以保留下面的白名单，
+# 其余交给 AGP 从 AAR 里自带的 consumer rules 处理。
+
+# Flutter 引擎与插件注册入口：运行时按类名反射实例化，不能改名。
+-keep class io.flutter.app.** { *; }
+-keep class io.flutter.embedding.** { *; }
+-keep class io.flutter.plugin.** { *; }
+-keep class io.flutter.util.** { *; }
+-keep class io.flutter.view.** { *; }
+-keep class io.flutter.** { *; }
+
+# JNI：quickjs 运行时、SMB、jni 桥都靠名字查找 native 方法。
+# 少了这条，native 方法被改名后会在运行时抛 UnsatisfiedLinkError。
+-keepclasseswithmembernames class * {
+    native <methods>;
+}
+
+# 插件接口由引擎反射实例化。
+-keep class * implements io.flutter.embedding.engine.plugins.FlutterPlugin { *; }
+-keep class * implements io.flutter.embedding.engine.plugins.activity.ActivityAware { *; }
+-keep class * implements io.flutter.embedding.engine.plugins.lifecycle.FlutterLifecycleAdapter { *; }
+
+# 保留注解与泛型签名，Gson / 序列化 / 平台通道的反射解析依赖它。
+-keepattributes *Annotation*, Signature, InnerClasses, EnclosingMethod
+
+# SMB 客户端内部对配置项做反射，改名会导致连接失败。
+-keep class jcifs.** { *; }
+-dontwarn jcifs.**
+
+# 第三方库引用的可选实现，编译期不存在是正常的。
+-dontwarn org.apache.**
+-dontwarn org.bouncycastle.**
+-dontwarn org.conscrypt.**
+-dontwarn org.openjsse.**
+-dontwarn java.beans.**
+-dontwarn javax.annotation.**

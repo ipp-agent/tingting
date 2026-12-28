@@ -63,6 +63,14 @@ android {
                 } else {
                     signingConfigs.getByName("debug")
                 }
+            // 打开 R8 代码收缩与资源收缩：classes.dex 与 res/ 里没用到的部分会被去掉。
+            // 规则见 proguard-rules.pro，重点保留 JNI 与反射入口。
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles(
+                getDefaultProguardFile("proguard-android-optimize.txt"),
+                "proguard-rules.pro",
+            )
         }
     }
 }

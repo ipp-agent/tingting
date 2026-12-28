@@ -158,11 +158,13 @@ jobs:
       # 一起塞进 APK，体积约 54 MB；拆分后每个包只带自己那份引擎，约 20 MB。
       # --split-debug-info 把 AOT 快照里的调试信息单独存到 build/symbols，
       # 不进 APK，需要还原堆栈时用对应符号文件。
+      # --obfuscate 去掉 Dart 符号名，libapp.so 会明显变小；堆栈还原仍靠 symbols。
       # 无签名密钥时（PR / fork）自动回退 debug 签名，保证编译验证仍能进行。
       - name: Build release APK
         run: |
           flutter build apk --release \
             --split-per-abi \
+            --obfuscate \
             --split-debug-info=build/symbols \
             --build-name="${{ needs.version.outputs.version }}" \
             --build-number="${GITHUB_RUN_NUMBER}"

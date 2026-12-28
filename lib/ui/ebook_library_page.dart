@@ -35,7 +35,6 @@ class _EbookLibraryPageState extends State<EbookLibraryPage> {
           'azw3',
         ],
         allowMultiple: false,
-        allowCompression: false,
         withData: true,
       );
       if (result == null || result.files.isEmpty) return;

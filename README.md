@@ -26,9 +26,9 @@
 
 拾音听书把「内容」和「客户端」拆成两层：客户端只负责发现、目录、播放、书架这些通用能力，所有书籍和音频都由实现了 `ContentSource` 接口的数据源提供。新增一个站点，只需要写一个数据源类并在注册表里加一行，界面和播放链路都不用改。
 
-**应用出厂不带任何书源**：全部书源在「源仓库」里自行添加（首页空态有入口，设置 → 书源 → 源仓库），随时可移除。
+**应用出厂不启用任何书源**：所有内容源都要在「源仓库」里勾选或导入（首页空态有入口，抽屉 → 源仓库），随时可移除。仓库里内置的是**实现**，不是内容；`presets/` 里放的是**可导入的规则示例**，两者都不构成默认可用内容。
 
-源仓库分四部分：
+源仓库入口：
 
 | 入口 | 说明 |
 |---|---|
@@ -36,16 +36,18 @@
 | 从 URL 导入 | 填规则 JSON 的链接（例如 `presets/` 的 raw 链接、自建托管），拉回后进编辑器确认 |
 | 手动编辑 | 空白编辑器自己写 |
 | 我的书源 | 已添加的规则，随时编辑 / 删除 / 复制 |
-| 高级源 | 哔哩哔哩、喜马拉雅——需要账号登录，应用内 WebView 登录后可直连播放 |
-| 基础源 | 本地音频、WebDAV、自己的 RSS 订阅（用户自有存储，不是内容源） |
+| 内置实现 | 本地目录、WebDAV、SMB、公开站点源、哔哩哔哩、喜马拉雅，勾选后启用 |
+| ZIP / JS 插件 | 导入插件包，由内置 QuickJS 引擎执行 |
 
 三类书源：
 
 | 类型 | 说明 | 例子 |
 |---|---|---|
-| JSON 规则源 | 用 URL 模板 / JSON 路径 / 正则描述公开接口，纯数据、可导入可编辑 | `presets/` 示例、自己写的规则 |
-| 高级登录源 | 逻辑 richer，需在应用内登录后读取账号内容；内置但默认不启用 | 哔哩哔哩（收藏夹 / 合集，只取 DASH 音轨）、喜马拉雅（专辑目录 + 签名播放） |
-| 自有资源 | 用户自己的存储 / 订阅 | WebDAV / NAS、本地音频、自己的 RSS |
+| JSON 规则源 | 用 URL 模板 / JSON 路径 / 正则描述公开接口，纯数据、可导入可编辑，**改规则不用重新编译** | `presets/` 示例、自己写的规则 |
+| 代码源 | 需要签名、解密、HTML 结构化解析或流式读取，纯数据表达不了，因此是编译进应用的实现，**默认不启用** | 哔哩哔哩、喜马拉雅、央视、云听、听听FM、念音 / 有听、悦听、评书随身听 |
+| 自有资源 | 用户自己的存储 / 订阅，不是内容源 | WebDAV / NAS、SMB、本地目录、自己的 RSS |
+
+「出厂不带源」指的是**不带任何可用内容**：应用里没有任何默认开启的内容源，内置实现只是可选项，全部要你在源仓库里手动勾选。
 
 音频都在应用内直连播放，支持倍速、定时、后台与续播；需要账号的高级源走应用内登录页，登录成功后自动返回继续播放。不内置任何「跳转官方页」的源。
 
@@ -60,7 +62,7 @@
 ├── 搜索：顶栏进入，可跨源聚合，也可只在某个书源内搜
 ├── 收藏
 ├── 历史
-└── 抽屉：正在播放 / 继续收听 / 书源 / 收藏 / 历史 / 源管理 / 设置 / 关于
+└── 抽屉：正在播放 / 继续收听 / 书签 / 听书统计 / 源仓库 / 缓存管理 / 内容与扩展 / 设置 / 关于
 ```
 
 界面参考了同类应用「我的听书」的骨架（底栏 + 抽屉 + 书源优先），但去掉了它那个写死的「本地书库」入口：本地音频与 WebDAV 在这里只是两个普通书源，选中哪个书源，二级导航就换成那个书源自己的模块。
@@ -96,36 +98,89 @@
 - 进度落盘节流（10s 写盘、2s 通知 UI），暂停或切集时立即落盘，避免杀进程丢进度
 - 历史记录只保存章节 id / 标题 / 时长，不为每集序列化整份目录
 
+**收听与个性化**
+
+- 每本书独立的倍速、音量、循环模式（顺序 / 单集 / 列表）与片头片尾跳过
+- 睡眠定时：按分钟、当前集结束、N 集结束，结束前 10 秒渐弱
+- 静音跳过；快进 / 快退步长 15 / 30 / 60 秒可设
+- 书签：任意位置添加，一键跳回该位置继续播
+- 音效：标准 / 人声 / 低音 / 高音 / 夜间 5 种预设（**仅 Android**，依赖 `just_audio` 的 Equalizer 与 LoudnessEnhancer，其他平台优雅降级为原声）
+- 播放器外观：经典 / 沉浸 / 黑胶 / 极简 / 文稿 5 种，黑胶随真实播放状态旋转
+- 通知栏语义：默认 / 有声书（快退快进）/ 章节（上一集下一集）三档偏好
+- 听书统计：书籍排行、24 小时分布、星期分布、连续打卡、12 周热力图，可导出 / 导入 JSON
+
+**电子书与朗读**
+
+- 导入 TXT / EPUB / PDF（文本型）/ MOBI / AZW / AZW3
+- 系统 TTS 分段朗读，可调语速与音色，朗读位置与阅读进度联动
+- 明确不支持：DRM 加密书、扫描版 PDF、缺少支持的 KF8 / HUFF-CDIC 压缩
+
+**文稿**
+
+- 导入 SRT / WebVTT / LRC，读取 MP3 内嵌 USLT / SYLT 与 FLAC `LYRICS`
+- 播放页可打开章节文稿，点任意一行跳转播放位置
+- 可选接 OpenAI 兼容接口做远程转写（自己填地址与密钥，不内置任何服务商）
+
+**扩展与同步**
+
+- ZIP / JS 插件：导入插件包，内置 QuickJS 引擎执行，映射搜索 / 目录 / 详情 / 播放
+- 云同步：走 WebDAV 同步收藏、历史、逐集进度、书签与自定义规则，记录级合并 + 删除墓碑，避免多端互相覆盖
+- MCP：本机 `127.0.0.1` 服务，可被外部 AI 工具调用搜索、播放、书源测试等工具
+- Android 外部分享：从其他应用「分享」音频或电子书文件过来可直接导入
+
 **其他**
 
 - 链接导入：粘贴分享文案即可，自动从文本里抽取链接（支持 B 站短链、喜马拉雅专辑、播客与 RSS）
 - 书源开关：关掉的源不再出现在书源列表、搜索与导入里
-- Material 3 主题：跟随系统 / 浅色 / 深色
+- Material 3 主题：跟随系统 / 浅色 / 深色，7 种种子色可换
 - 离线演示模式：不联网也能把界面完整走一遍
 
 ## 数据源
 
-应用出厂**一个内容源都不启用**，全部由用户在「源仓库」主动添加。注册表里只有三类基础源（本地音频 / WebDAV / 自己的 RSS）和两个默认关闭的高级源。
+应用出厂**不启用任何内容源**。下面这些是编译进应用的实现，都需要在「源仓库」里勾选后才会出现在书源列表、搜索与导入里。
+
+**公开站点源（无需登录）**
+
+| 源 | 目录 / 搜索 | 播放 | 已知限制 |
+|---|---|---|---|
+| 播客（Apple 目录） | 公开搜索接口 + 精选订阅 | RSS 里的 `enclosure` 直链 | 搜索结果不带章节，点开才拉 RSS |
+| 悦听有声书 | 7 个分类 + 分页 | 带 Referer 直链 | 站内搜索有人机验证，故不支持搜索；支持链接导入 |
+| 评书随身听 | 7 位评书演员 + 分卷合并 | 带 Referer 直链 | 无搜索；音频 CDN 对部分网络返回 403 |
+| 央视直播 | 20 个频道 + 当日节目单 | HLS 纯音频流，`live` 不可拖动 | 无关键字搜索（本地按名称过滤） |
+| 云听（央广） | 32 个地区电台 | 直播 + 央广最近 7 天回听 | 官方无搜索接口，靠遍历地区，较慢 |
+| 听听FM | 北京 7 个电台 + 广播节目 | 直播 + 节目回听 | 节目只取第一页 |
+| 念音网 / 有听网 | 搜索 + 10 个分类 | 站点公开播放接口 + 直链 | 部分书需会员，会返回明确提示 |
+
+站点接口会变动，**改版或风控升级属正常现象**；失效时源返回可读错误，不会静默吞成空结果。
+
+**自有资源（不是内容源）**
+
+| 源 | 说明 |
+|---|---|
+| 本地音频 / 多目录 | 可添加多个根目录，各自启停，读封面与文件夹图 |
+| WebDAV / 多账号 | 标准 MKCOL / PROPFIND / GET，支持多账号与根目录隔离 |
+| SMB | SMB 1.0 / 2.0 / 2.1，range 流式播放，不整本下载 |
+| 自己的 RSS | 用 JSON 规则或 RSS 直连自己的订阅 |
 
 **高级源（需登录）**
 
 | 源 | 目录 | 播放 | 登录方式 |
 |---|---|---|---|
-| 哔哩哔哩 | 公开搜索（视频）/ 登录后「我的收藏夹」；分 P 展开成章节 | DASH 音频轨直连，只取声音不取画面 | 应用内 WebView 扫码登录，Cookie 按源落盘 |
-| 喜马拉雅 | 公开专辑 / 曲目接口 | Web 播放地址（含 `xm-sign` 签名）解密后直连 | 应用内 WebView 登录，页面 Hook 捕获签名头 |
+| 哔哩哔哩 | 公开搜索（视频）/ 登录后「我的收藏夹」「我收藏的合集」；分 P 展开成章节 | WBI 签名 + DASH 音频轨直连，只取声音不取画面 | 应用内 WebView 扫码登录，Cookie 按源落盘 |
+| 喜马拉雅 | 公开专辑 / 曲目接口 | Web 播放地址（含 `xm-sign` 签名）处理后直连 | 应用内 WebView 登录，页面 Hook 捕获签名头 |
 
 登录回环是自动的：搜索 / 播放遇到登录失效，源抛出信号 → 控制器打开内置登录页 → 登录成功后 Cookie（及签名头）保存并重配所有源 → 自动重试刚才的操作。也就是说「跳网页登录后回来就能听」，不用手动回到原页面。登录态持久化，重启 App 仍在；源仓库里可以主动「登录 / 退出登录」。
 
 几点说明：
 
-- 高级源是**内置实现但默认不启用**：因为 WBI 签名、DASH 音轨筛选、`xm-sign` 捕获都是代码逻辑，纯 JSON 规则表达不了，所以做成代码源而非预设规则。
+- 这些源是**内置实现但默认不启用**：WBI 签名、DASH 音轨筛选、`xm-sign` 捕获、HTML 结构化解析都是代码逻辑，纯 JSON 规则表达不了，所以做成代码源而非预设规则。
 - 只读取账号本身有权访问的内容（自己的收藏夹、公开曲目）；不做付费内容解密、不绕过平台限制。喜马拉雅 VIP 曲目需要账号本身已购买。
-- 站点接口与签名算法会变动，**风控升级或改版属正常现象**；失效时源返回明确的登录 / 错误提示，不会静默吞成空结果。
+- 站点接口与签名算法会变动；失效时源返回明确的登录 / 错误提示，不会静默吞成空结果。
 - 移动端访问本地目录受 Android 分区存储限制；跨设备听书更推荐 WebDAV。
 
 ## 界面
 
-界面按 Material Design 3 实现：以 `#2F6B5C` 为种子色生成亮 / 暗两套配色，页面里不出现硬编码色值。色板、字阶、圆角、组件清单与 15 张界面截图见 [docs/design.md](docs/design.md)。
+界面按 Material Design 3 实现：以 `#2F6B5C`（墨绿）为默认种子色，另有 6 种种子色可换，亮 / 暗两套配色都由种子色生成，页面里不出现硬编码色值。色板、字阶、圆角、组件清单与界面截图见 [docs/design.md](docs/design.md)。
 
 不联网看界面（使用离线示例数据，不访问任何真实接口）：
 
@@ -180,35 +235,44 @@ CI 配置见 [.github/workflows/build.yml](.github/workflows/build.yml)，在 pu
 
 ```
 lib/
-├── main.dart               # 入口：初始化后台播放 → 构建 AppController
-├── app.dart                # MaterialApp、主题模式、首页壳、LoginGate
-├── app_info.dart           # 应用名与版本号
-├── models.dart             # Book / Chapter / Playable / SourceContext / SourceLogin
-├── sources/
-│   ├── source.dart         # ContentSource 契约（含登录源扩展点）
-│   ├── dynamic/            # 自定义书源：规则模型、求值引擎、动态源
-│   ├── registry.dart       # 数据源注册表（高级源默认不启用）
-│   ├── bilibili_source.dart   # 哔哩哔哩：分 P / 收藏夹 / DASH 音轨
-│   ├── ximalaya_source.dart   # 喜马拉雅：专辑 / 曲目 / xm-sign
-│   ├── ximalaya_crypto.dart   # 喜马拉雅播放地址解密
-│   ├── local_source.dart / webdav_source.dart / rss_source.dart / podcast_source.dart
-├── services/
-│   ├── app_controller.dart # 聚合查询、去重排序、播放调度、登录回环、自动连播
-│   ├── player_service.dart # just_audio 封装：倍速、定时、进度、错误上报
-│   ├── library_store.dart  # 收藏与历史，节流落盘
-│   ├── settings_store.dart # 偏好与数据源开关（SharedPreferences）
-│   ├── login_store.dart    # 按源持久化 Cookie 与签名头
-│   ├── audio_cache.dart    # 音频缓存：下载、索引、清理
-│   ├── custom_source_store.dart  # 自定义书源持久化
-│   ├── notification_permission.dart  # 通知权限（MethodChannel）
-│   ├── http_client.dart    # 统一 UA、超时重试、GBK/GB2312 解码
-│   ├── rss.dart            # RSS 2.0 / Atom 解析
-│   └── text_utils.dart     # 链接抽取、自然排序、HTML 实体
-├── ui/                     # 书源 / 书源内容 / 搜索 / 收藏 / 历史 / 设置 / 详情 / 播放器 / 登录页
-│                           # home_page 管底栏与抽屉，sources_page 是首页书源列表
-└── demo/                   # 离线演示入口与示例数据
-test/                       # 单元与渲染测试
-tools/e2e_check.dart        # 真实接口端到端检查（不进默认测试套件）
+├── main.dart                # 入口：初始化后台播放 → 构建 AppController
+├── app.dart                 # MaterialApp、主题、首页壳、LoginGate
+├── app_info.dart            # 应用名与版本号
+├── models.dart              # Book / Chapter / Playable / SourceContext / SourceLogin
+├── sources/                 # 内容源实现（全部默认不启用）
+│   ├── source.dart          # ContentSource 契约（含登录源扩展点）
+│   ├── registry.dart        # 注册表：列出可选实现，是否启用由用户决定
+│   ├── dynamic/             # JSON 规则源：规则模型、求值引擎、动态源
+│   ├── plugins/             # ZIP/JS 插件：包解析、QuickJS 适配、宿主 API
+│   ├── bilibili_source.dart / ximalaya_source.dart / ximalaya_crypto.dart
+│   ├── cctv_source.dart / cnradio_source.dart / tingtingfm_source.dart    # 直播与电台
+│   ├── podcast_source.dart / ytysxs_source.dart / psmp3_source.dart       # 播客与听书站
+│   ├── cms_audio_source.dart                                              # 念音 / 有听
+│   ├── local_source.dart / multi_local_source.dart                        # 本地目录
+│   ├── webdav_source.dart / multi_webdav_source.dart / smb_source.dart    # 网盘与 NAS
+│   └── rss_source.dart / custom_radio_source.dart
+├── services/                # 状态、平台能力与集成
+│   ├── app_controller.dart  # 聚合查询、播放调度、登录回环、自动连播、统计累计
+│   ├── player_service.dart  # just_audio 封装：倍速、定时、音效、进度、错误上报
+│   ├── library_store.dart   # 收藏 / 历史 / 逐集进度 / 书签（含云同步快照）
+│   ├── settings_store.dart  # 偏好、数据源开关、每本书的播放设置
+│   ├── listening_stats_store.dart        # 听书统计与 JSON 导入导出
+│   ├── transcript_service.dart           # SRT / VTT / LRC / 内嵌歌词解析
+│   ├── cloud_sync_service.dart / app_sync_coordinator.dart  # WebDAV 云同步
+│   ├── mcp_server.dart / app_mcp_service.dart               # 本机 MCP 服务
+│   ├── plugin_store.dart / plugin_source_manager.dart       # 插件持久化与装载
+│   ├── smb_account_store.dart / storage_account_store.dart  # SMB / 多 WebDAV 账号
+│   ├── radio_store.dart / local_folder_store.dart           # 自定义电台 / 本地多目录
+│   ├── audio_cache.dart / custom_source_store.dart / login_store.dart
+│   ├── http_client.dart / rss.dart / text_utils.dart
+│   └── shared_file_service.dart / notification_permission.dart / background_audio.dart
+├── ebook/                   # 电子书解析（TXT / EPUB / PDF / MOBI）、书架、TTS
+├── ui/                      # 书源 / 搜索 / 详情 / 播放器 / 统计 / 电子书 / 文稿 /
+│                            # 插件 / 账号 / 云同步 / MCP / 设置；home_page 管底栏与抽屉
+└── demo/                    # 离线演示入口与示例数据
+presets/                     # 外置 JSON 规则示例，不打包进 APK，靠导入使用
+docs/                        # 自定义书源字段、设计规范、站点调研
+test/                        # 单元与渲染测试
 ```
 
 **一次播放请求的流转**
@@ -276,39 +340,45 @@ class MySource extends ContentSource {
 
 ```bash
 flutter analyze   # 应为 No issues found
-flutter test      # 74 个用例
+flutter test      # 291 个用例
 ```
 
-| 文件 | 用例数 | 覆盖内容 |
+| 范围 | 文件 | 覆盖内容 |
 |---|---|---|
-| `test/core_logic_test.dart` | 11 | 链接抽取、自然排序、HTML 实体、GBK/GB2312 探测、历史记录落盘与旧格式兼容 |
-| `test/dynamic_source_test.dart` | 13 | 规则模板 / JSON 路径 / 正则、where 过滤与章节前缀、直通音频、存储增删改 |
-| `test/services_test.dart` | 12 | 切集竞态、并发导入、倍速夹取、HTTP 重试与空 body、收藏快照、坏记录容错、并发缓存、自动缓存窗口、上限清理 |
-| `test/audio_cache_test.dart` | 6 | 下载、断点文件、直播/HLS 跳过、删除与清空、索引持久化、体积格式化 |
-| `test/presets_test.dart` | 1 | 仓库 presets/ 每份规则可解析、可通过校验 |
-| `test/home_navigation_test.dart` | 5 | 底栏三格、书源切换模块、抽屉入口、导入型书源的模块、待播放列表 |
-| `test/design_preview_test.dart` | 14 | 界面渲染与截图（含电台页、直播播放器） |
-| `test/login_sources_test.dart` | 11 | Cookie 解析 / 登录态、B 站搜索·分 P·音轨筛选·登录回环、喜马拉雅搜索·曲目·签名回环·解密 |
+| 核心逻辑 | `core_logic_test` | 链接抽取、自然排序、HTML 实体、GBK / GB2312 探测、历史落盘兼容 |
+| 播放 | `playback_features_test`、`audio_effects_test` | 倍速与夹取、睡眠四种模式、片头片尾、音效预设与夹取、通知语义、五种外观渲染 |
+| 书库 | `library_features_test`、`listening_stats_test` | 收藏 / 历史 / 逐集进度 / 书签、统计聚合、连续打卡、热力图、JSON 往返 |
+| 规则与插件 | `dynamic_source_test`、`presets_test`、`plugin_package_test`、`js_plugin_source_test` | 模板 / JSON 路径 / 正则、presets 合法性、ZIP 路径穿越防护、JS 映射 |
+| 站点源 | `podcast_source_test`、`html_sources_test`、`live_sources_test`、`cms_audio_source_test`、`login_sources_test` | 各站解析、请求头、直播标记、登录态与错误路径 |
+| 存储与同步 | `services_test`、`audio_cache_test`、`cloud_sync_test`、`app_sync_coordinator_test`、`multi_webdav_test`、`smb_source_test`、`multi_local_test`、`custom_radio_test` | 缓存与断点、合并与墓碑、多账号隔离、SMB range 流 |
+| 其他 | `ebook_test`、`transcript_test`、`app_mcp_service_test`、`mcp_server_test`、`shared_file_service_test` | 电子书解析、字幕格式、MCP 工具与鉴权、外部分享导入 |
+| 界面 | `home_navigation_test`、`design_preview_test` | 底栏、抽屉、源切换模块、导入型源、截图渲染 |
 
-连真实接口的端到端检查需要网络，因此单独放在 `tools/` 下，不参与 CI 与默认测试：
-
-```bash
-flutter test tools/e2e_check.dart
-```
+站点源的测试全部使用固定样本与假 HTTP 客户端，**不联网**；真实接口的可用性无法被单元测试保证。
 
 ## 已知限制
 
 - 仅支持 Android；后台播放与通知栏控制依赖 Android 媒体会话，其他平台未适配。
-- 部分平台只提供加密或需登录的播放接口，这些源只能「搜索 + 跳官方页」，无法内嵌播放。
-- 网页解析类数据源依赖站点模板，站点改版后需要同步更新解析规则。
+- 音效（均衡器 / 响度增强）只在 Android 生效，其他平台自动回退原声，选择仍会保存。
+- 通知栏的按钮布局偏好只写进媒体会话元数据，**实际按钮由 `just_audio_background` 与系统决定**，应用无法强制替换。
+- 站点源依赖各站模板与签名：云听接口有 WAF 限流（按出口 IP）、评书随身听的音频 CDN 对部分网络返回 403、悦听有声书的站内搜索走人机验证。这类源随时可能失效，失效时返回可读错误。
+- 「听中国」（`m.i275.com`）已整站改版下线，对应源已移除，不再维护。
+- 网页解析类数据源依赖站点结构，站点改版后需要同步更新解析规则。
 - 移动端本地音频受分区存储限制，能读到哪些目录取决于系统授权。
+- SMB 实现最高协商到 **SMB 2.1**，未支持 SMB 3.x。
+- 商业网盘（百度网盘 / 夸克 / 阿里云盘 / 115 / 迅雷）没有适配器，只有标准 WebDAV；别把两者混为一谈。
+- 离线语音识别未内置：现成的 Flutter 封装多为 GPL，接入会改变本项目的发布义务；当前可用的是字幕 / 内嵌歌词与用户自配的远程转写。
+- 抖音源未实现：其播放接口需要 `a_bogus` 等反爬签名，属于绕过风控，不做。
+- 云同步的 WebDAV 账号密码与其他账号配置保存在 SharedPreferences 中，明文存储，请勿在共享设备上使用。
 - 第三方源的内容可用性不受本项目控制。
 
 ## 合规与免责
 
-本项目只调用**公开接口、公开 RSS**，以及用户自己拥有访问权限的内容（WebDAV、本地文件、用户自己账号内已登录 / 已购买的内容）。不破解 DRM、不绕过会员与付费限制：高级登录源只是复用用户本人浏览器的登录态读取其有权访问的内容，VIP / 付费曲目仍需账号本身已购买。
+本项目只调用**公开接口、公开 RSS**，以及用户自己拥有访问权限的内容（WebDAV、SMB、本地文件、用户自己账号内已登录 / 已购买的内容）。不破解 DRM、不绕过会员与付费限制：高级登录源只是复用用户本人浏览器的登录态读取其有权访问的内容，VIP / 付费曲目仍需账号本身已购买。
 
-所有内容版权归原平台与创作者所有。请遵守各平台服务条款，仅将本项目用于个人学习与研究，不要用于分发或商业用途。
+项目里**没有任何反爬签名或风控绕过实现**：抖音这类需要 `a_bogus` 等签名的站点不做。B 站与喜马拉雅涉及的是各自网页版播放器本来就有的公开机制（WBI 签名、播放地址处理），用途仅限于用你自己的账号听你自己有权听的内容。
+
+所有内容版权归原平台与创作者所有。第三方客户端通常不被各平台服务条款认可，**使用风险由使用者自行承担**；请仅将本项目用于个人学习与研究，不要用于分发或商业用途。
 
 ## 致谢
 

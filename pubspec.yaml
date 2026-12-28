@@ -3,7 +3,7 @@ description: 插件化听书 App：应用不附带内容，音频来自可插拔
 publish_to: 'none'
 
 # 版本号同时用于 Android versionName。CI 在打 v* 标签时以标签为准覆盖 build-name。
-version: 1.12.1+18
+version: 1.12.2+19
 
 environment:
   sdk: ^3.14.0
@@ -25,7 +25,7 @@ dependencies:
   path_provider: ^2.1.5
   webview_flutter: ^4.14.1
   archive: ^3.6.1
-  file_picker: ^8.1.7
+  file_picker: ^10.3.7
   flutter_tts: ^4.2.2
   flutter_js: ^0.8.7
   smb_connect: ^0.0.9

@@ -8,11 +8,15 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
+import android.provider.OpenableColumns
 import android.provider.Settings
 import androidx.core.content.ContextCompat
 import com.ryanheise.audioservice.AudioServiceActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
+import java.io.File
+import java.io.FileOutputStream
+import java.util.UUID
 
 /**
  * 播放通知依赖两条链路：
@@ -28,7 +32,10 @@ class MainActivity : AudioServiceActivity() {
     private val permissionRequestCode = 4101
     private val TEST_CHANNEL_ID = "com.tinghu.tingshu_app.audio"
     private val TEST_NOTIFICATION_ID = 9001
+    private val sharedFileChannelName = "com.tinghu.tingshu_app/shared_files"
     private var pendingResult: MethodChannel.Result? = null
+    private var sharedFileChannel: MethodChannel? = null
+    private var pendingSharedFile: String? = null
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
@@ -45,6 +52,113 @@ class MainActivity : AudioServiceActivity() {
                     else -> result.notImplemented()
                 }
             }
+
+        pendingSharedFile = extractSharedFile(intent)
+        sharedFileChannel = MethodChannel(
+            flutterEngine.dartExecutor.binaryMessenger,
+            sharedFileChannelName,
+        ).also { channel ->
+            channel.setMethodCallHandler { call, result ->
+                when (call.method) {
+                    "takeInitialSharedFile" -> {
+                        result.success(pendingSharedFile)
+                        pendingSharedFile = null
+                    }
+                    "cacheSharedFile" -> {
+                        val uri = call.argument<String>("uri")
+                        if (uri.isNullOrBlank()) {
+                            result.error("invalid_uri", "文件地址为空", null)
+                        } else {
+                            Thread {
+                                try {
+                                    val cached = cacheSharedFile(uri)
+                                    runOnUiThread { result.success(cached) }
+                                } catch (error: Exception) {
+                                    runOnUiThread {
+                                        result.error(
+                                            "import_failed",
+                                            error.message ?: "无法读取分享文件",
+                                            null,
+                                        )
+                                    }
+                                }
+                            }.start()
+                        }
+                    }
+                    else -> result.notImplemented()
+                }
+            }
+        }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        val shared = extractSharedFile(intent) ?: return
+        if (sharedFileChannel == null) {
+            pendingSharedFile = shared
+        } else {
+            sharedFileChannel?.invokeMethod("sharedFile", shared)
+        }
+    }
+
+    private fun extractSharedFile(source: Intent?): String? {
+        val uri = when (source?.action) {
+            Intent.ACTION_VIEW -> source.data
+            Intent.ACTION_SEND -> {
+                @Suppress("DEPRECATION")
+                source.getParcelableExtra<Uri>(Intent.EXTRA_STREAM)
+            }
+            else -> null
+        } ?: return null
+        if (uri.scheme != "content" && uri.scheme != "file") return null
+        if (uri.scheme == "content") {
+            try {
+                contentResolver.takePersistableUriPermission(
+                    uri,
+                    Intent.FLAG_GRANT_READ_URI_PERMISSION,
+                )
+            } catch (_: SecurityException) {
+                // 临时授权也允许本次导入，复制后不再依赖原 URI。
+            }
+        }
+        return uri.toString()
+    }
+
+    private fun cacheSharedFile(uriText: String): Map<String, String> {
+        val uri = Uri.parse(uriText)
+        val displayName = queryDisplayName(uri)
+            ?.replace(Regex("[\\\\/:*?\"<>|]"), "_")
+            ?.takeIf { it.isNotBlank() }
+            ?: "shared-file"
+        val directory = File(cacheDir, "shared_imports").apply { mkdirs() }
+        val target = File(directory, "${UUID.randomUUID()}-$displayName")
+        val input = if (uri.scheme == "file") {
+            File(uri.path ?: throw IllegalArgumentException("文件路径为空")).inputStream()
+        } else {
+            contentResolver.openInputStream(uri)
+                ?: throw IllegalArgumentException("系统无法打开这个文件")
+        }
+        input.use { source ->
+            FileOutputStream(target).use { output -> source.copyTo(output) }
+        }
+        return mapOf("path" to target.absolutePath, "name" to displayName)
+    }
+
+    private fun queryDisplayName(uri: Uri): String? {
+        if (uri.scheme == "file") return uri.lastPathSegment
+        val cursor = contentResolver.query(
+            uri,
+            arrayOf(OpenableColumns.DISPLAY_NAME),
+            null,
+            null,
+            null,
+        ) ?: return null
+        cursor.use {
+            if (!it.moveToFirst()) return null
+            val index = it.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+            return if (index >= 0) it.getString(index) else null
+        }
     }
 
     private fun areNotificationsEnabled(): Boolean {

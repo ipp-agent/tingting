@@ -4,17 +4,34 @@ import 'dart:math' as math;
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../ebook/ebook_store.dart';
+import '../ebook/tts_service.dart';
 import '../models.dart';
+import '../sources/custom_radio_source.dart';
 import '../sources/dynamic/dynamic_source.dart';
 import '../sources/dynamic/source_rule.dart';
+import '../sources/multi_local_source.dart';
+import '../sources/multi_webdav_source.dart';
+import '../sources/plugins/flutter_js_engine.dart';
 import '../sources/registry.dart';
+import '../sources/smb_source.dart';
 import '../sources/source.dart';
+import 'app_mcp_service.dart';
 import 'audio_cache.dart';
+import 'cloud_sync_manager.dart';
 import 'custom_source_store.dart';
 import 'library_store.dart';
+import 'listening_stats_store.dart';
+import 'local_folder_store.dart';
 import 'login_store.dart';
 import 'player_service.dart';
+import 'plugin_source_manager.dart';
+import 'plugin_store.dart';
+import 'radio_store.dart';
 import 'settings_store.dart';
+import 'smb_account_store.dart';
+import 'storage_account_store.dart';
+import 'transcript_service.dart';
 
 /// 一次跨源查询的结果。
 ///
@@ -32,6 +49,29 @@ class SourceQueryResult {
   bool get hasFailures => failedSources.isNotEmpty;
 }
 
+/// 计算完成一集后的章节下标；null 表示停止。
+@visibleForTesting
+int? nextChapterIndex({
+  required int currentIndex,
+  required int chapterCount,
+  required PlaybackMode mode,
+  bool autoPlayNext = true,
+}) {
+  if (currentIndex < 0 || currentIndex >= chapterCount || chapterCount <= 0) {
+    return null;
+  }
+  if (!autoPlayNext) return null;
+  switch (mode) {
+    case PlaybackMode.single:
+      return currentIndex;
+    case PlaybackMode.list:
+      return (currentIndex + 1) % chapterCount;
+    case PlaybackMode.sequential:
+      if (currentIndex + 1 >= chapterCount) return null;
+      return currentIndex + 1;
+  }
+}
+
 class AppController extends ChangeNotifier {
   AppController._({
     required this.settings,
@@ -41,16 +81,44 @@ class AppController extends ChangeNotifier {
     required this.cache,
     required this.customSources,
     required this.logins,
-  }) : _appliedSpeed = settings.speed {
+    required this.listeningStats,
+    required this.transcripts,
+    required this.ebooks,
+    required this.tts,
+    required this.radioStations,
+    required this.localFolders,
+    required this.storageAccounts,
+    required this.multiWebDav,
+    required this.smbAccounts,
+    required this.smbSource,
+    required this.plugins,
+    required this.pluginSources,
+    required this.cloudSync,
+    required this.mcp,
+  }) {
     settings.addListener(_onSettingsChanged);
     logins.addListener(_onLoginsChanged);
     library.addListener(_onLibraryChanged);
+    radioStations.addListener(_onContentDirectoriesChanged);
+    localFolders.addListener(_onContentDirectoriesChanged);
+    storageAccounts.addListener(_onContentDirectoriesChanged);
+    smbAccounts.addListener(_onContentDirectoriesChanged);
     player.addListener(_onPlayerChanged);
     player.onCompleted = _handleCompleted;
-    if ((player.speed - settings.speed).abs() > 0.001) {
-      // 用上次退出前的倍速启动，而不是每次都回到 1.0x。
-      player.setSpeed(settings.speed);
+    final double initialSpeed = player.book == null
+        ? settings.speed
+        : settings.speedFor(player.book!.id);
+    if ((player.speed - initialSpeed).abs() > 0.001) {
+      // 没有播放内容时用全局默认值，已有书籍则保留其独立倍速。
+      player.setSpeed(initialSpeed);
     }
+    if (player.audioEffect != settings.audioEffect) {
+      unawaited(player.setAudioEffect(settings.audioEffect));
+    }
+    player.setNotificationLayout(
+      settings.notificationLayout,
+      seekStepSeconds: settings.seekStepSeconds,
+    );
     _wasPlaying = player.isPlaying;
   }
 
@@ -58,22 +126,117 @@ class AppController extends ChangeNotifier {
     final prefs = await SharedPreferences.getInstance();
     final settings = SettingsStore(prefs);
     final library = LibraryStore(prefs);
-    final player = PlayerService(initialSpeed: settings.speed);
+    final player = PlayerService(
+      initialSpeed: settings.speed,
+      initialAudioEffect: settings.audioEffect,
+      initialNotificationLayout: settings.notificationLayout,
+      initialNotificationSeekStepSeconds: settings.seekStepSeconds,
+    );
     final logins = LoginStore(prefs);
     final registry = SourceRegistry();
-    registry.configure(settings.context.withLogins(logins.snapshot()));
     final AudioCache cache = await AudioCache.create(
       maxBytes: settings.cacheLimitMb * 1024 * 1024,
     );
     final CustomSourceStore customSources = CustomSourceStore(prefs);
-    registry.replaceByPrefix(
-      'custom_',
-      customSources.rules
-          .map((SourceRule rule) => DynamicSource(rule))
-          .toList(),
+    final listeningStats = ListeningStatsStore(prefs);
+    final transcripts = TranscriptStore(prefs);
+    final ebooks = EbookStore();
+    final tts = TtsService();
+    final radioStations = CustomRadioStore(prefs);
+    final localFolders = LocalFolderStore(prefs);
+    final storageAccounts = StorageAccountStore(prefs);
+    final smbAccounts = SmbAccountStore(prefs);
+    final multiWebDav = MultiWebDavSource(store: storageAccounts);
+    final smbSource = SmbSource(store: smbAccounts);
+    final plugins = await PluginStore.open();
+    final pluginSources = PluginSourceManager(
+      store: plugins,
+      registry: registry,
+      engineFactory: () => FlutterJsEngine(),
     );
-    registry.configure(settings.context.withLogins(logins.snapshot()));
-    return AppController._(
+
+    registry
+      ..replaceByPrefix(
+        'custom_',
+        customSources.rules
+            .map((SourceRule rule) => DynamicSource(rule))
+            .toList(),
+      )
+      ..register(CustomRadioSource(radioStations))
+      ..register(MultiLocalSource(localFolders))
+      ..register(multiWebDav)
+      ..register(smbSource)
+      ..configure(settings.context.withLogins(logins.snapshot()));
+
+    try {
+      await ebooks.initialize();
+    } catch (error) {
+      debugPrint('电子书书架初始化失败：$error');
+    }
+    await pluginSources.initialize();
+
+    late final AppController controller;
+    final cloudSync = CloudSyncManager(
+      preferences: prefs,
+      libraryStore: library,
+      customSourceStore: customSources,
+      exportPlaybackSettings: settings.exportPlaybackSettings,
+      applyPlaybackSettings: (Map<String, dynamic> value) =>
+          controller._applySyncedPlaybackSettings(value),
+      onCustomSourcesChanged: () => controller._reloadCustomSources(),
+    );
+    final mcp = await AppMcpService.create(
+      preferences: prefs,
+      dependencies: AppMcpDependencies(
+        search: (String keyword, {String? sourceId}) async {
+          final SourceQueryResult result = await controller.search(
+            keyword,
+            sourceId: sourceId,
+          );
+          return AppMcpQueryResult(
+            books: result.books,
+            failedSources: result.failedSources,
+          );
+        },
+        catalog: ({String? sourceId, String? category}) async {
+          final SourceQueryResult result = await controller.catalog(
+            sourceId: sourceId,
+            category: category ?? '',
+          );
+          return AppMcpQueryResult(
+            books: result.books,
+            failedSources: result.failedSources,
+          );
+        },
+        favorites: () => library.favorites,
+        history: () => library.history,
+        sources: () => registry.sources,
+        enabledSourceIds: () => registry.sources
+            .where((ContentSource source) => settings.isEnabled(source.id))
+            .map((ContentSource source) => source.id)
+            .toSet(),
+        openBook: (Book book) => controller.openBook(book),
+        playChapter: (Book book, Chapter chapter, {required bool restart}) =>
+            controller.play(book, chapter, restart: restart),
+        pause: player.pause,
+        resume: player.playPause,
+        stop: player.stop,
+        playback: () => AppMcpPlaybackSnapshot(
+          book: player.book,
+          chapter: player.chapter,
+          hasPlayable: player.playable != null,
+          isPlaying: player.isPlaying,
+          isBuffering: player.isBuffering,
+          isExternal: player.isExternal,
+          isLive: player.isLive,
+          position: player.position,
+          duration: player.duration,
+          error: player.error,
+        ),
+        findBook: (String id) => controller.findBookById(id),
+      ),
+    );
+    controller = AppController._(
       settings: settings,
       library: library,
       player: player,
@@ -81,7 +244,22 @@ class AppController extends ChangeNotifier {
       cache: cache,
       customSources: customSources,
       logins: logins,
+      listeningStats: listeningStats,
+      transcripts: transcripts,
+      ebooks: ebooks,
+      tts: tts,
+      radioStations: radioStations,
+      localFolders: localFolders,
+      storageAccounts: storageAccounts,
+      multiWebDav: multiWebDav,
+      smbAccounts: smbAccounts,
+      smbSource: smbSource,
+      plugins: plugins,
+      pluginSources: pluginSources,
+      cloudSync: cloudSync,
+      mcp: mcp,
     );
+    return controller;
   }
 
   /// 设计预览 / 演示用：注入离线数据源与已就绪的存储，不访问真实接口。
@@ -96,7 +274,31 @@ class AppController extends ChangeNotifier {
     AudioCache? cache,
     CustomSourceStore? customSources,
     LoginStore? logins,
+    ListeningStatsStore? listeningStats,
+    TranscriptStore? transcripts,
+    EbookStore? ebooks,
+    TtsService? tts,
+    CustomRadioStore? radioStations,
+    LocalFolderStore? localFolders,
+    StorageAccountStore? storageAccounts,
+    SmbAccountStore? smbAccounts,
+    PluginStore? plugins,
+    CloudSyncManager? cloudSync,
+    AppMcpService? mcp,
   }) {
+    final CustomRadioStore radios = radioStations ?? CustomRadioStore();
+    final LocalFolderStore folders = localFolders ?? LocalFolderStore();
+    final StorageAccountStore accounts =
+        storageAccounts ?? StorageAccountStore();
+    final SmbAccountStore smb = smbAccounts ?? SmbAccountStore();
+    final MultiWebDavSource webdav = MultiWebDavSource(store: accounts);
+    final SmbSource smbContent = SmbSource(store: smb);
+    final PluginStore pluginStore = plugins ?? PluginStore.inMemory();
+    registry
+      ..register(CustomRadioSource(radios))
+      ..register(MultiLocalSource(folders))
+      ..register(webdav)
+      ..register(smbContent);
     return AppController._(
       settings: settings,
       library: library,
@@ -105,6 +307,24 @@ class AppController extends ChangeNotifier {
       cache: cache ?? AudioCache.inMemory(),
       customSources: customSources ?? CustomSourceStore(),
       logins: logins ?? LoginStore(),
+      listeningStats: listeningStats ?? ListeningStatsStore(),
+      transcripts: transcripts ?? TranscriptStore(),
+      ebooks: ebooks ?? EbookStore(),
+      tts: tts ?? TtsService(),
+      radioStations: radios,
+      localFolders: folders,
+      storageAccounts: accounts,
+      multiWebDav: webdav,
+      smbAccounts: smb,
+      smbSource: smbContent,
+      plugins: pluginStore,
+      pluginSources: PluginSourceManager(
+        store: pluginStore,
+        registry: registry,
+        engineFactory: () => FlutterJsEngine(),
+      ),
+      cloudSync: cloudSync,
+      mcp: mcp,
     );
   }
 
@@ -115,6 +335,20 @@ class AppController extends ChangeNotifier {
   final AudioCache cache;
   final CustomSourceStore customSources;
   final LoginStore logins;
+  final ListeningStatsStore listeningStats;
+  final TranscriptStore transcripts;
+  final EbookStore ebooks;
+  final TtsService tts;
+  final CustomRadioStore radioStations;
+  final LocalFolderStore localFolders;
+  final StorageAccountStore storageAccounts;
+  final MultiWebDavSource multiWebDav;
+  final SmbAccountStore smbAccounts;
+  final SmbSource smbSource;
+  final PluginStore plugins;
+  final PluginSourceManager pluginSources;
+  final CloudSyncManager? cloudSync;
+  final AppMcpService? mcp;
 
   /// 当前待处理的登录请求，UI 层监听并打开应用内 WebView。
   final ValueNotifier<LoginRequest?> loginRequest =
@@ -123,14 +357,18 @@ class AppController extends ChangeNotifier {
   /// 并发的查询可能同时撞上同一个源的登录失效；共享一个 Completer 去重。
   Completer<bool>? _activeLogin;
 
-  double _appliedSpeed;
   bool _wasPlaying = false;
+  DateTime? _statsTickAt;
+  String? _statsBookId;
+  String? _statsChapterId;
+  int _statsPendingMilliseconds = 0;
 
   /// 播放请求序号：快速连点 / 自动连播与手动点击重叠时，只认最后一次。
   int _playRequestId = 0;
 
   /// 自动缓存批次号：切书 / 切集会作废上一批预取，避免后台任务互相打架。
   int _warmToken = 0;
+  Timer? _autoCacheTimer;
   int _cacheLimitMb = -1;
 
   List<ContentSource> get sources => registry.sources;
@@ -153,19 +391,25 @@ class AppController extends ChangeNotifier {
 
   void _onSettingsChanged() {
     _configureSources();
+    if (player.audioEffect != settings.audioEffect) {
+      unawaited(player.setAudioEffect(settings.audioEffect));
+    }
+    player.setNotificationLayout(
+      settings.notificationLayout,
+      seekStepSeconds: settings.seekStepSeconds,
+    );
     if (_cacheLimitMb != settings.cacheLimitMb) {
       _cacheLimitMb = settings.cacheLimitMb;
       unawaited(cache.setLimit(settings.cacheLimitMb * 1024 * 1024));
     }
-    if ((settings.speed - _appliedSpeed).abs() > 0.001) {
-      _appliedSpeed = settings.speed;
-      player.setSpeed(settings.speed);
-    }
+    if (!settings.autoCache) _cancelAutoCache();
     notifyListeners();
   }
 
   /// 收藏 / 删除历史走 library 的通知，UI（例如播放页的心形按钮）需要跟着刷新。
   void _onLibraryChanged() => notifyListeners();
+
+  void _onContentDirectoriesChanged() => notifyListeners();
 
   void _onPlayerChanged() {
     final Book? book = player.book;
@@ -179,6 +423,7 @@ class AppController extends ChangeNotifier {
       library.saveProgress(book, chapter, player.position, notify: false);
     }
     final bool playing = player.isPlaying;
+    _recordListeningTick();
     if (_wasPlaying && !playing) {
       // 暂停 / 播完 / 切集时强制落盘，避免杀进程丢进度。
       library.flush();
@@ -186,33 +431,72 @@ class AppController extends ChangeNotifier {
     _wasPlaying = playing;
   }
 
-  /// 一集播完：按设置自动播放下一集。
+  void _recordListeningTick() {
+    final Book? book = player.book;
+    final Chapter? chapter = player.chapter;
+    final bool playing = player.isPlaying && !player.isExternal;
+    final DateTime now = DateTime.now();
+    final String? bookId = book?.id;
+    final String? chapterId = chapter?.id;
+    if (_statsBookId != bookId || _statsChapterId != chapterId) {
+      _statsBookId = bookId;
+      _statsChapterId = chapterId;
+      _statsPendingMilliseconds = 0;
+      _statsTickAt = playing ? now : null;
+      return;
+    }
+    if (!playing || book == null || chapter == null) {
+      _statsTickAt = null;
+      return;
+    }
+    final DateTime? previous = _statsTickAt;
+    if (_wasPlaying && previous != null) {
+      final int elapsed = now.difference(previous).inMilliseconds;
+      if (elapsed > 0) {
+        _statsPendingMilliseconds += math.min(elapsed, 15000);
+      }
+    }
+    _statsTickAt = now;
+    if (_statsPendingMilliseconds < 1000) return;
+    final int seconds = _statsPendingMilliseconds ~/ 1000;
+    _statsPendingMilliseconds %= 1000;
+    listeningStats.recordListening(
+      book: book,
+      chapterId: chapter.id,
+      elapsed: Duration(seconds: seconds),
+      at: now,
+    );
+  }
+
+  /// 一集播完：按每书循环模式决定重播、下一集或停止。
   void _handleCompleted() {
     final Book? book = player.book;
     final Chapter? chapter = player.chapter;
     if (book == null || chapter == null) return;
     library.flush();
-    if (!settings.autoPlayNext) return;
+    if (player.handleChapterCompleted()) return;
     if (player.isExternal) return;
     final int index = book.chapters.indexWhere(
       (Chapter item) => item.id == chapter.id,
     );
-    if (index < 0 || index + 1 >= book.chapters.length) {
-      // 已经是最后一集：保持现状，由界面提示"全部播完"。
-      return;
-    }
-    final Chapter next = book.chapters[index + 1];
-    unawaited(_playNext(book, next));
+    final int? nextIndex = nextChapterIndex(
+      currentIndex: index,
+      chapterCount: book.chapters.length,
+      mode: settings.playbackModeFor(book.id),
+      autoPlayNext: settings.autoPlayNext,
+    );
+    if (nextIndex == null) return;
+    unawaited(_playNext(book, book.chapters[nextIndex]));
   }
 
   Future<void> _playNext(Book book, Chapter chapter) async {
     try {
-      final String? externalUrl = await play(book, chapter);
+      final String? externalUrl = await play(book, chapter, restart: true);
       if (externalUrl != null) {
         player.reportError('下一集需要到官方页面播放：$externalUrl');
       }
     } catch (error) {
-      player.reportError('自动播放下一集失败：$error');
+      player.reportError('自动连播失败：$error');
     }
   }
 
@@ -224,18 +508,29 @@ class AppController extends ChangeNotifier {
     return enabledSources;
   }
 
-  Future<SourceQueryResult> search(String keyword, {String? sourceId}) {
+  Future<SourceQueryResult> search(
+    String keyword, {
+    String? sourceId,
+    int page = 1,
+  }) {
+    final int safePage = page < 1 ? 1 : page;
     return _query(
       _targetSources(sourceId),
-      (ContentSource source) => source.search(keyword),
+      (ContentSource source) => source.search(keyword, page: safePage),
       keyword: keyword,
     );
   }
 
-  Future<SourceQueryResult> catalog({String? sourceId, String category = ''}) {
+  Future<SourceQueryResult> catalog({
+    String? sourceId,
+    String category = '',
+    int page = 1,
+  }) {
+    final int safePage = page < 1 ? 1 : page;
     return _query(
       _targetSources(sourceId),
-      (ContentSource source) => source.catalog(category: category),
+      (ContentSource source) =>
+          source.catalog(category: category, page: safePage),
     );
   }
 
@@ -313,6 +608,17 @@ class AppController extends ChangeNotifier {
     }
   }
 
+  Future<Book?> findBookById(String id) async {
+    if (player.book?.id == id) return player.book;
+    for (final Book book in library.favorites) {
+      if (book.id == id) return book;
+    }
+    for (final LibraryEntry entry in library.history) {
+      if (entry.book.id == id) return entry.book;
+    }
+    return null;
+  }
+
   Future<Book?> importLink(String input) async {
     final List<ContentSource> candidates = enabledSources
         .where((ContentSource source) => source.supportsImport)
@@ -351,14 +657,43 @@ class AppController extends ChangeNotifier {
     return completer.future;
   }
 
+  Future<void> playRadio(RadioStation station) async {
+    final ContentSource? source = registry.get('custom_radio');
+    if (source == null) throw StateError('电台数据源不可用');
+    final Chapter chapter = Chapter(
+      id: station.url,
+      title: '直播',
+      url: station.url,
+      extra: const <String, dynamic>{'live': true},
+    );
+    final Book book = Book.create(
+      sourceId: source.id,
+      rawId: station.id,
+      title: station.name,
+      author: '网络直播',
+      coverUrl: station.coverUrl,
+      sourceUrl: station.url,
+      category: station.category,
+      chapters: <Chapter>[chapter],
+      extra: const <String, dynamic>{'live': true},
+    );
+    final String? external = await play(book, chapter);
+    if (external != null) throw StateError('这个电台需要外部页面播放：$external');
+  }
+
   /// 播放一集。返回非空字符串表示这一集只能到外部页面播放。
-  Future<String?> play(Book book, Chapter chapter) async {
+  Future<String?> play(
+    Book book,
+    Chapter chapter, {
+    bool restart = false,
+  }) async {
     final ContentSource? source = registry.get(book.sourceId);
     if (source == null) {
       throw Exception('数据源 ${book.sourceId} 不可用，请到设置里检查');
     }
     // 快速连点或自动连播与手动点击重叠时，只让最后一次请求生效。
     final int requestId = ++_playRequestId;
+    _cancelAutoCache();
     final String? cachedPath = cache.pathOf(book.id, chapter.id);
     final Playable playable = cachedPath != null
         ? Playable(
@@ -369,9 +704,14 @@ class AppController extends ChangeNotifier {
           )
         : await _withLoginFor(source, () => source.resolve(book, chapter));
     if (requestId != _playRequestId) return null;
+    final StreamingContentSource? streamingSource =
+        cachedPath == null && source is StreamingContentSource
+        ? source as StreamingContentSource
+        : null;
     final LibraryEntry? existing = library.entryFor(book.id);
     final Duration startAt =
-        existing != null &&
+        !restart &&
+            existing != null &&
             existing.chapterId == chapter.id &&
             existing.position < (chapter.duration ?? Duration.zero)
         ? existing.position
@@ -381,34 +721,137 @@ class AppController extends ChangeNotifier {
       chapter,
       playable,
       startAt: startAt,
+      speed: settings.speedFor(book.id),
+      volume: settings.volumeFor(book.id),
+      skipSilenceEnabled: settings.skipSilence,
+      skipIntroSeconds: settings.skipIntroFor(book.id),
+      skipOutroSeconds: settings.skipOutroFor(book.id),
+      audioEffect: settings.audioEffect,
+      notificationLayout: settings.notificationLayout,
+      notificationSeekStepSeconds: settings.seekStepSeconds,
+      audioSourceBuilder: streamingSource == null
+          ? null
+          : (Object? tag) =>
+                streamingSource.createAudioSource(book, chapter, tag: tag),
     );
     if (!played && playable.kind == PlayableKind.external) {
       return playable.url;
     }
-    if (played) _maybeAutoCache(book, chapter);
+    if (played && requestId == _playRequestId) {
+      _maybeAutoCache(book, chapter);
+    }
     return null;
   }
 
-  /// 播放时按「当前集 + 之后 N 集」预取。
+  Future<void> setBookSpeed(String bookId, double value) async {
+    await settings.setBookSpeed(bookId, value);
+    if (player.book?.id == bookId) {
+      await player.setSpeed(settings.speedFor(bookId));
+    }
+  }
+
+  Future<void> setBookVolume(String bookId, double value) async {
+    await settings.setBookVolume(bookId, value);
+    if (player.book?.id == bookId) {
+      await player.setVolume(settings.volumeFor(bookId));
+    }
+  }
+
+  Future<void> setBookSkip(
+    String bookId, {
+    int? introSeconds,
+    int? outroSeconds,
+  }) async {
+    await settings.setBookSkip(
+      bookId,
+      introSeconds: introSeconds,
+      outroSeconds: outroSeconds,
+    );
+    if (player.book?.id == bookId) {
+      player.setSkipTimes(
+        introSeconds: settings.skipIntroFor(bookId),
+        outroSeconds: settings.skipOutroFor(bookId),
+      );
+    }
+  }
+
+  Future<void> _applySyncedPlaybackSettings(Map<String, dynamic> value) async {
+    await settings.applyPlaybackSettings(value);
+    final Book? current = player.book;
+    if (current == null) return;
+    await player.setSpeed(settings.speedFor(current.id));
+    await player.setVolume(settings.volumeFor(current.id));
+    player.setSkipTimes(
+      introSeconds: settings.skipIntroFor(current.id),
+      outroSeconds: settings.skipOutroFor(current.id),
+    );
+  }
+
+  Future<void> setSkipSilence(bool value) async {
+    await settings.setSkipSilence(value);
+    await player.setSkipSilenceEnabled(value);
+  }
+
+  Future<void> setAudioEffect(String value) async {
+    await settings.setAudioEffect(value);
+    await player.setAudioEffect(settings.audioEffect);
+  }
+
+  Future<void> setPlayerAppearance(String value) =>
+      settings.setPlayerAppearance(value);
+
+  Future<void> setNotificationLayout(String value) async {
+    await settings.setNotificationLayout(value);
+    player.setNotificationLayout(
+      settings.notificationLayout,
+      seekStepSeconds: settings.seekStepSeconds,
+    );
+  }
+
+  void _cancelAutoCache() {
+    _autoCacheTimer?.cancel();
+    _autoCacheTimer = null;
+    _warmToken += 1;
+  }
+
+  /// 播放时按「当前集 + 之后 N 集」延迟预取。
   ///
   /// 每次播放都重新计算窗口：已经在缓存里的直接跳过，所以切到下一集时
   /// 只会补上窗口里还缺的那几集，不会重复下载。
   void _maybeAutoCache(Book book, Chapter chapter) {
-    if (!settings.autoCache || player.isLive) return;
+    if (!settings.autoCache ||
+        player.isLive ||
+        registry.get(book.sourceId) is StreamingContentSource) {
+      return;
+    }
     final List<Chapter> window = autoCacheWindow(book, chapter);
     if (window.isEmpty) return;
     final int token = ++_warmToken;
-    unawaited(() async {
-      for (final Chapter item in window) {
-        if (token != _warmToken) return;
-        if (cache.has(book.id, item.id)) continue;
-        try {
-          await cacheChapter(book, item);
-        } catch (_) {
-          // 某集失败不影响后面的预取。
+
+    void start() {
+      unawaited(() async {
+        for (final Chapter item in window) {
+          if (token != _warmToken) return;
+          if (cache.has(book.id, item.id)) continue;
+          try {
+            await cacheChapter(book, item);
+          } catch (_) {
+            // 某集失败不影响后面的预取。
+          }
         }
-      }
-    }());
+      }());
+    }
+
+    final int delay = settings.autoCacheDelaySeconds;
+    if (delay == 0) {
+      start();
+    } else {
+      _autoCacheTimer = Timer(Duration(seconds: delay), () {
+        if (token != _warmToken) return;
+        _autoCacheTimer = null;
+        start();
+      });
+    }
   }
 
   /// 自动缓存的窗口：当前集 + 之后 N-1 集（N 为设置里的预取集数）。
@@ -438,6 +881,10 @@ class AppController extends ChangeNotifier {
       source,
       () => source.resolve(book, chapter),
     );
+    if (playable.kind == PlayableKind.external ||
+        playable.kind == PlayableKind.stream) {
+      return false;
+    }
     return cache.save(book, chapter, playable, onProgress: onProgress);
   }
 
@@ -560,13 +1007,33 @@ class AppController extends ChangeNotifier {
 
   @override
   void dispose() {
+    _cancelAutoCache();
     library.flush();
+    listeningStats.flush();
     settings.removeListener(_onSettingsChanged);
     logins.removeListener(_onLoginsChanged);
+    radioStations.removeListener(_onContentDirectoriesChanged);
+    localFolders.removeListener(_onContentDirectoriesChanged);
+    storageAccounts.removeListener(_onContentDirectoriesChanged);
+    smbAccounts.removeListener(_onContentDirectoriesChanged);
     loginRequest.dispose();
     library.removeListener(_onLibraryChanged);
     player.removeListener(_onPlayerChanged);
     player.dispose();
+    cloudSync?.dispose();
+    if (mcp != null) unawaited(mcp!.dispose());
+    pluginSources.dispose();
+    plugins.dispose();
+    unawaited(smbSource.dispose());
+    smbAccounts.dispose();
+    multiWebDav.close();
+    storageAccounts.dispose();
+    localFolders.dispose();
+    radioStations.dispose();
+    tts.dispose();
+    ebooks.dispose();
+    transcripts.dispose();
+    listeningStats.dispose();
     cache.dispose();
     super.dispose();
   }

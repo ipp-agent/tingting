@@ -1,7 +1,7 @@
 import 'dart:convert';
 
 /// 统一的音频/章节播放描述。
-enum PlayableKind { audio, dashAudio, external }
+enum PlayableKind { audio, dashAudio, external, stream }
 
 class Playable {
   final PlayableKind kind;

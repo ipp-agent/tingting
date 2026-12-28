@@ -48,6 +48,15 @@ void main() {
       expect(TextUtils.naturalCompare('EP02', 'EP02'), 0);
       expect(TextUtils.naturalCompare('a', 'b'), lessThan(0));
     });
+
+    test('支持中文数字、全角数字与上中下分集', () {
+      expect(TextUtils.naturalCompare('第二集', '第十集'), lessThan(0));
+      expect(TextUtils.naturalCompare('第二十三集', '第一百零二集'), lessThan(0));
+      expect(TextUtils.naturalCompare('第２集', '第１０集'), lessThan(0));
+      expect(TextUtils.naturalCompare('二零二四 上', '二零二四 下'), lessThan(0));
+      expect(TextUtils.naturalCompare('第12集 上.mp3', '第12集 中.MP3'), lessThan(0));
+      expect(TextUtils.naturalCompare('第12集 中', '第12集 下'), lessThan(0));
+    });
   });
 
   group('TextUtils.stripHtml', () {

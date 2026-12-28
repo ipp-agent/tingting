@@ -1,11 +1,145 @@
 import 'dart:convert';
 
+import 'package:http/http.dart' as http;
 import 'package:xml/xml.dart' as xml;
 
 import '../models.dart';
 import '../services/http_client.dart';
 import '../services/text_utils.dart';
 import 'source.dart';
+
+/// PROPFIND 响应中的一条资源记录，供单账号和多账号源复用。
+class WebDavEntry {
+  const WebDavEntry({
+    required this.uri,
+    required this.displayName,
+    required this.contentLength,
+    required this.lastModified,
+    required this.isCollection,
+  });
+
+  final Uri uri;
+  final String displayName;
+  final String contentLength;
+  final String lastModified;
+  final bool isCollection;
+}
+
+/// WebDAV URI 和路径处理。所有路径比较都使用编码后的 URI path，显示时才解码。
+class WebDavPath {
+  const WebDavPath._();
+
+  static String normalize(String path) {
+    var value = path;
+    while (value.endsWith('/')) {
+      value = value.substring(0, value.length - 1);
+    }
+    return value;
+  }
+
+  static Uri asDirectory(Uri uri) {
+    if (uri.path.isEmpty || uri.path.endsWith('/')) return uri;
+    return uri.replace(path: '${uri.path}/');
+  }
+
+  /// 把账号根目录拼到 WebDAV 服务地址下；前导斜杠不会跳到站点根目录。
+  static Uri resolveRoot(Uri base, String rootPath) {
+    final Uri rootBase = asDirectory(base);
+    final String relative = rootPath
+        .trim()
+        .split('/')
+        .where((String segment) => segment.isNotEmpty)
+        .join('/');
+    if (relative.isEmpty) return rootBase;
+    return asDirectory(rootBase.resolve('$relative/'));
+  }
+
+  /// 返回 entry 相对 base 的片段；越出账号根目录时返回 null。
+  static List<String>? relativeSegments(Uri base, Uri entry) {
+    if (base.scheme != entry.scheme ||
+        base.host != entry.host ||
+        base.port != entry.port) {
+      return null;
+    }
+    final String basePath = normalize(base.path);
+    final String entryPath = normalize(entry.path);
+    if (entryPath == basePath) return <String>[];
+    final String prefix = basePath.isEmpty ? '/' : '$basePath/';
+    if (!entryPath.startsWith(prefix)) return null;
+    return entryPath
+        .substring(prefix.length)
+        .split('/')
+        .where((String segment) => segment.isNotEmpty)
+        .toList();
+  }
+
+  static String resourceKey(Uri uri) {
+    final String port = uri.hasPort ? ':${uri.port}' : '';
+    return '${uri.scheme.toLowerCase()}://${uri.host.toLowerCase()}$port'
+        '${normalize(uri.path)}';
+  }
+
+  static String decodeSegment(String value) {
+    try {
+      return Uri.decodeFull(value);
+    } catch (_) {
+      return value;
+    }
+  }
+}
+
+/// 可复用的 WebDAV XML 解析器，不依赖账号或 UI 状态。
+class WebDavXml {
+  const WebDavXml._();
+
+  static List<WebDavEntry> parse(String body, {required Uri base}) {
+    xml.XmlDocument document;
+    try {
+      document = xml.XmlDocument.parse(body);
+    } on FormatException catch (error) {
+      throw Exception('WebDAV 返回的 XML 无法解析：${error.message}');
+    }
+    final List<WebDavEntry> entries = <WebDavEntry>[];
+    for (final xml.XmlElement node
+        in document.descendants.whereType<xml.XmlElement>()) {
+      if (node.name.local != 'response') continue;
+      try {
+        final String href = _text(node, 'href');
+        if (href.isEmpty) continue;
+        // href 已是合法 URI 引用，不能先 decodeFull，否则 # ? % 会被误解析。
+        final Uri uri = base.resolve(href);
+        entries.add(
+          WebDavEntry(
+            uri: uri,
+            displayName: _text(node, 'displayname'),
+            contentLength: _text(node, 'getcontentlength'),
+            lastModified: _text(node, 'getlastmodified'),
+            isCollection: href.endsWith('/') || _isCollection(node),
+          ),
+        );
+      } catch (_) {
+        // 单条响应损坏时跳过，不影响同目录中的其他资源。
+      }
+    }
+    return entries;
+  }
+
+  static bool _isCollection(xml.XmlElement node) {
+    for (final xml.XmlElement element
+        in node.descendants.whereType<xml.XmlElement>()) {
+      if (element.name.local == 'collection') return true;
+    }
+    return false;
+  }
+
+  static String _text(xml.XmlElement parent, String localName) {
+    for (final xml.XmlElement element
+        in parent.descendants.whereType<xml.XmlElement>()) {
+      if (element.name.local == localName) return element.innerText.trim();
+    }
+    return '';
+  }
+}
 
 /// 用 WebDAV PROPFIND 把 NAS / 网盘里的音频目录变成书。
 class WebDavSource extends ContentSource {
@@ -17,6 +151,10 @@ class WebDavSource extends ContentSource {
 
   final AppHttpClient _http;
   SourceContext _context = const SourceContext();
+
+  static const int recursiveDepthLimit = 8;
+  static const int recursiveEntryLimit = 2000;
+  static const int recursiveDirectoryLimit = 500;
 
   static const Set<String> audioExtensions = <String>{
     'mp3',
@@ -58,80 +196,57 @@ class WebDavSource extends ContentSource {
     if (_context.webdavUser.isEmpty && _context.webdavPassword.isEmpty) {
       return <String, String>{};
     }
-    final token = base64Encode(
+    final String token = base64Encode(
       utf8.encode('${_context.webdavUser}:${_context.webdavPassword}'),
     );
     return <String, String>{'Authorization': 'Basic $token'};
   }
 
+  Uri get _baseUri {
+    final String value = _context.webdavUrl.trim();
+    if (value.isEmpty) throw StateError('WebDAV 地址为空');
+    return WebDavPath.asDirectory(Uri.parse(value));
+  }
+
   Future<List<Book>> _load() async {
     if (_context.webdavUrl.trim().isEmpty) return <Book>[];
-    final base = Uri.parse(_context.webdavUrl.trim());
-    final response = await _http.request(
-      'PROPFIND',
-      base,
-      extraHeaders: <String, String>{
-        ..._authHeaders,
-        'Depth': 'infinity',
-        'Content-Type': 'application/xml; charset=utf-8',
-      },
-    );
-    if (response.statusCode != 207 && response.statusCode != 200) {
-      throw Exception('WebDAV 返回 HTTP ${response.statusCode}');
-    }
-    xml.XmlDocument document;
-    try {
-      document = xml.XmlDocument.parse(response.body);
-    } on FormatException catch (error) {
-      throw Exception('WebDAV 返回的 XML 无法解析：${error.message}');
-    }
-    final basePath = _normalizePath(base.path);
-    final grouped = <String, List<Chapter>>{};
-    final titles = <String, String>{};
+    final Uri base = _baseUri;
+    final List<WebDavEntry> entries = await _listEntries(base);
+    final Map<String, List<Chapter>> grouped = <String, List<Chapter>>{};
+    final Map<String, String> titles = <String, String>{};
 
-    for (final node in document.findAllElements('response')) {
+    for (final WebDavEntry entry in entries) {
+      if (entry.isCollection) continue;
       try {
-        final hrefText = _text(node, 'href');
-        if (hrefText.isEmpty) continue;
-        // href 本身已是合法 URI 引用，原样交给 resolve；
-        // 先 decodeFull 会把含 # ? % 空格的文件名解析错，甚至抛 FormatException。
-        final entryUri = base.resolve(hrefText);
-        final audioUrl = entryUri.toString();
-        var relativePath = _normalizePath(entryUri.path);
-        if (basePath.isNotEmpty &&
-            (relativePath == basePath ||
-                relativePath.startsWith('$basePath/'))) {
-          relativePath = relativePath.substring(basePath.length);
-        }
-        final segments = relativePath
-            .split('/')
-            .where((String segment) => segment.isNotEmpty)
-            .toList();
-        if (segments.isEmpty) continue;
-
-        final name = _decodeSegment(segments.last);
-        final dot = name.lastIndexOf('.');
+        final List<String>? segments = WebDavPath.relativeSegments(
+          base,
+          entry.uri,
+        );
+        if (segments == null || segments.isEmpty) continue;
+        final String name = WebDavPath.decodeSegment(segments.last);
+        final int dot = name.lastIndexOf('.');
         if (dot < 0) continue;
-        final extension = name.substring(dot + 1).toLowerCase();
+        final String extension = name.substring(dot + 1).toLowerCase();
         if (!audioExtensions.contains(extension)) continue;
 
-        // 一级子目录是一本书；rawId 用完整相对路径，避免不同父目录同名子目录串书。
-        final parentSegments = segments.sublist(0, segments.length - 1);
-        final folderId = parentSegments.isEmpty
+        final List<String> parentSegments = segments.sublist(
+          0,
+          segments.length - 1,
+        );
+        final String folderId = parentSegments.isEmpty
             ? '.'
             : parentSegments.join('/');
-        final folderName = parentSegments.isEmpty
+        final String folderName = parentSegments.isEmpty
             ? 'WebDAV 音频'
-            : _decodeSegment(parentSegments.last);
-
-        final displayName = _text(node, 'displayname');
-        final chapter = Chapter(
+            : WebDavPath.decodeSegment(parentSegments.last);
+        final String audioUrl = entry.uri.toString();
+        final Chapter chapter = Chapter(
           id: audioUrl,
-          title: displayName.isEmpty ? name : displayName,
+          title: entry.displayName.isEmpty ? name : entry.displayName,
           url: audioUrl,
           extra: <String, dynamic>{
-            'size': _text(node, 'getcontentlength'),
-            'modified': _text(node, 'getlastmodified'),
+            'size': entry.contentLength,
+            'modified': entry.lastModified,
           },
         );
         grouped.putIfAbsent(folderId, () => <Chapter>[]).add(chapter);
@@ -142,7 +257,7 @@ class WebDavSource extends ContentSource {
     }
 
     return grouped.entries.map((MapEntry<String, List<Chapter>> entry) {
-      final chapters = entry.value
+      final List<Chapter> chapters = entry.value
         ..sort(
           (Chapter a, Chapter b) => TextUtils.naturalCompare(a.title, b.title),
         );
@@ -158,28 +273,107 @@ class WebDavSource extends ContentSource {
     }).toList();
   }
 
-  /// 去掉末尾的 `/`，便于计算相对路径前缀。
-  static String _normalizePath(String path) {
-    var value = path;
-    while (value.endsWith('/')) {
-      value = value.substring(0, value.length - 1);
+  Future<List<WebDavEntry>> _listEntries(Uri base) async {
+    final response = await _propfind(base, 'infinity');
+    if (_isMultiStatus(response.statusCode)) {
+      return WebDavXml.parse(response.body, base: base);
     }
-    return value;
+    if (!_mayRejectInfinity(response.statusCode)) {
+      throw Exception('WebDAV 返回 HTTP ${response.statusCode}');
+    }
+    return _listRecursively(base);
   }
 
-  static String _decodeSegment(String value) {
-    try {
-      return Uri.decodeFull(value);
-    } catch (_) {
-      return value;
+  Future<List<WebDavEntry>> _listRecursively(Uri base) async {
+    final List<_PendingDirectory> pending = <_PendingDirectory>[
+      _PendingDirectory(base, 0),
+    ];
+    final Set<String> visitedDirectories = <String>{
+      WebDavPath.resourceKey(base),
+    };
+    final Set<String> visitedResources = <String>{};
+    final List<WebDavEntry> audioEntries = <WebDavEntry>[];
+    var entryCount = 0;
+    var pendingIndex = 0;
+
+    while (pendingIndex < pending.length && entryCount < recursiveEntryLimit) {
+      final _PendingDirectory current = pending[pendingIndex++];
+      final response = await _propfind(current.uri, '1');
+      if (!_isMultiStatus(response.statusCode)) {
+        throw Exception('WebDAV 返回 HTTP ${response.statusCode}');
+      }
+      final List<WebDavEntry> entries = WebDavXml.parse(
+        response.body,
+        base: current.uri,
+      );
+      for (final WebDavEntry entry in entries) {
+        if (WebDavPath.resourceKey(entry.uri) ==
+            WebDavPath.resourceKey(current.uri)) {
+          continue;
+        }
+        if (!visitedResources.add(WebDavPath.resourceKey(entry.uri))) continue;
+        entryCount++;
+        if (entryCount > recursiveEntryLimit) break;
+        final List<String>? segments = WebDavPath.relativeSegments(
+          base,
+          entry.uri,
+        );
+        if (segments == null || segments.isEmpty) continue;
+        if (entry.isCollection) {
+          if (current.depth >= recursiveDepthLimit ||
+              visitedDirectories.length >= recursiveDirectoryLimit) {
+            continue;
+          }
+          final Uri directory = WebDavPath.asDirectory(entry.uri);
+          if (visitedDirectories.add(WebDavPath.resourceKey(directory))) {
+            pending.add(_PendingDirectory(directory, current.depth + 1));
+          }
+          continue;
+        }
+        final String name = WebDavPath.decodeSegment(segments.last);
+        final int dot = name.lastIndexOf('.');
+        if (dot >= 0 &&
+            audioExtensions.contains(name.substring(dot + 1).toLowerCase())) {
+          audioEntries.add(entry);
+        }
+      }
     }
+    return audioEntries;
   }
 
-  static String _text(xml.XmlElement parent, String localName) {
-    for (final element in parent.descendants.whereType<xml.XmlElement>()) {
-      if (element.name.local == localName) return element.innerText.trim();
+  Future<http.Response> _propfind(Uri uri, String depth) {
+    return _http.request(
+      'PROPFIND',
+      uri,
+      extraHeaders: <String, String>{
+        ..._authHeaders,
+        'Depth': depth,
+        'Content-Type': 'application/xml; charset=utf-8',
+      },
+    );
+  }
+
+  static bool _isMultiStatus(int statusCode) =>
+      statusCode == 207 || statusCode == 200;
+
+  static bool _mayRejectInfinity(int statusCode) => const <int>{
+    400,
+    403,
+    405,
+    409,
+    412,
+    415,
+    422,
+    500,
+    501,
+  }.contains(statusCode);
+
+  /// 保存账号前使用：只有指定根目录的 PROPFIND 成功才返回。
+  Future<void> testConnection() async {
+    final response = await _propfind(_baseUri, '0');
+    if (!_isMultiStatus(response.statusCode)) {
+      throw Exception('WebDAV 返回 HTTP ${response.statusCode}');
     }
-    return '';
   }
 
   @override
@@ -187,8 +381,8 @@ class WebDavSource extends ContentSource {
 
   @override
   Future<List<Book>> search(String keyword, {int page = 1}) async {
-    final query = keyword.trim().toLowerCase();
-    final books = await _load();
+    final String query = keyword.trim().toLowerCase();
+    final List<Book> books = await _load();
     if (query.isEmpty) return books;
     return books
         .where(
@@ -203,8 +397,15 @@ class WebDavSource extends ContentSource {
 
   @override
   Future<Playable> resolve(Book book, Chapter chapter) async {
-    final url = chapter.url ?? '';
+    final String url = chapter.url ?? '';
     if (url.isEmpty) throw Exception('WebDAV 章节没有地址');
     return Playable(kind: PlayableKind.audio, url: url, headers: _authHeaders);
   }
+}
+
+class _PendingDirectory {
+  const _PendingDirectory(this.uri, this.depth);
+
+  final Uri uri;
+  final int depth;
 }

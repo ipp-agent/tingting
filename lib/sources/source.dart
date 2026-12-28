@@ -1,4 +1,16 @@
+import 'package:just_audio/just_audio.dart';
+
 import '../models.dart';
+
+/// 需要直接提供 just_audio 流的数据源，例如 SMB 随机访问文件。
+/// URI 仍可放在 [Playable] 中作为稳定标识，但播放器必须使用这里创建的源。
+abstract interface class StreamingContentSource {
+  Future<AudioSource> createAudioSource(
+    Book book,
+    Chapter chapter, {
+    Object? tag,
+  });
+}
 
 /// 所有数据源的契约。应用本身不内置任何音频内容。
 abstract class ContentSource {

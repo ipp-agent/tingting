@@ -33,8 +33,10 @@ class TingshuApp extends StatelessWidget {
           return MaterialApp(
             title: '拾音听书',
             debugShowCheckedModeBanner: false,
-            theme: AppTheme.light(),
-            darkTheme: AppTheme.dark(),
+            theme: AppTheme.light(seedIndex: controller.settings.themeSeedIndex),
+            darkTheme: AppTheme.dark(
+              seedIndex: controller.settings.themeSeedIndex,
+            ),
             themeMode: _themeMode,
             home: const HomePage(),
             builder: (BuildContext context, Widget? child) => LoginGate(

@@ -3,10 +3,20 @@ import 'package:material_ui/material_ui.dart';
 import '../app_info.dart';
 import '../services/app_controller.dart';
 import 'app_scope.dart';
+import 'bookmarks_page.dart';
 import 'cache_page.dart';
+import 'cloud_sync_page.dart';
+import 'ebook_library_page.dart';
+import 'local_folders_page.dart';
+import 'mcp_settings_page.dart';
 import 'player_page.dart';
+import 'plugins_page.dart';
+import 'radio_stations_page.dart';
 import 'settings_page.dart';
+import 'smb_accounts_page.dart';
 import 'source_catalog_page.dart';
+import 'stats_page.dart';
+import 'storage_accounts_page.dart';
 import 'theme.dart';
 
 /// 侧边导航：播放、工具两组。
@@ -66,6 +76,89 @@ class AppDrawer extends StatelessWidget {
                         ? null
                         : () => _go(context, 2),
                   ),
+                  ListTile(
+                    leading: const Icon(Icons.bookmarks_outlined),
+                    title: const Text('书签'),
+                    enabled: app.library.bookmarks.isNotEmpty,
+                    onTap: app.library.bookmarks.isEmpty
+                        ? null
+                        : () => _push(context, const BookmarksPage()),
+                  ),
+                  ListTile(
+                    leading: const Icon(Icons.insights_outlined),
+                    title: const Text('听书统计'),
+                    subtitle: const Text('时长、打卡与收听习惯'),
+                    onTap: () => _push(
+                      context,
+                      StatsPage(store: app.listeningStats),
+                    ),
+                  ),
+                  _label(context, '内容库'),
+                  ListTile(
+                    leading: const Icon(Icons.menu_book_outlined),
+                    title: const Text('电子书与 TTS'),
+                    subtitle: const Text('TXT、EPUB、PDF、MOBI / AZW'),
+                    onTap: () => _push(
+                      context,
+                      EbookLibraryPage(store: app.ebooks, tts: app.tts),
+                    ),
+                  ),
+                  ListTile(
+                    leading: const Icon(Icons.radio_rounded),
+                    title: const Text('我的电台'),
+                    subtitle: Text('${app.radioStations.stations.length} 个自定义直播地址'),
+                    onTap: () => _push(
+                      context,
+                      RadioStationsPage(
+                        store: app.radioStations,
+                        onPlay: app.playRadio,
+                      ),
+                    ),
+                  ),
+                  _label(context, '存储与扩展'),
+                  ListTile(
+                    leading: const Icon(Icons.create_new_folder_outlined),
+                    title: const Text('本地文件夹'),
+                    onTap: () => _push(
+                      context,
+                      LocalFoldersPage(store: app.localFolders),
+                    ),
+                  ),
+                  ListTile(
+                    leading: const Icon(Icons.cloud_outlined),
+                    title: const Text('WebDAV 账号'),
+                    subtitle: Text('${app.storageAccounts.accounts.length} 个账号'),
+                    onTap: () => _push(
+                      context,
+                      StorageAccountsPage(
+                        store: app.storageAccounts,
+                        connectionTester: app.multiWebDav.testConnection,
+                      ),
+                    ),
+                  ),
+                  ListTile(
+                    leading: const Icon(Icons.lan_outlined),
+                    title: const Text('SMB / Samba'),
+                    subtitle: Text('${app.smbAccounts.accounts.length} 个账号'),
+                    onTap: () => _push(
+                      context,
+                      SmbAccountsPage.fromSource(
+                        store: app.smbAccounts,
+                        source: app.smbSource,
+                      ),
+                    ),
+                  ),
+                  ListTile(
+                    leading: const Icon(Icons.extension_outlined),
+                    title: const Text('ZIP / JS 插件'),
+                    onTap: () => _push(
+                      context,
+                      PluginsPage(
+                        store: app.plugins,
+                        engineFactory: app.pluginSources.engineFactory,
+                      ),
+                    ),
+                  ),
                   _label(context, '工具'),
                   ListTile(
                     leading: const Icon(Icons.storefront_rounded),
@@ -87,6 +180,26 @@ class AppDrawer extends StatelessWidget {
                     ),
                     onTap: () => _push(context, const CachePage()),
                   ),
+                  if (app.cloudSync != null)
+                    ListTile(
+                      leading: const Icon(Icons.sync_rounded),
+                      title: const Text('WebDAV 云同步'),
+                      subtitle: const Text('书库、进度、书签与播放设置'),
+                      onTap: () => _push(
+                        context,
+                        CloudSyncPage(manager: app.cloudSync!),
+                      ),
+                    ),
+                  if (app.mcp != null)
+                    ListTile(
+                      leading: const Icon(Icons.terminal_rounded),
+                      title: const Text('MCP 应用控制'),
+                      subtitle: const Text('仅监听本机 127.0.0.1'),
+                      onTap: () => _push(
+                        context,
+                        McpSettingsPage(service: app.mcp!),
+                      ),
+                    ),
                   ListTile(
                     leading: const Icon(Icons.settings_outlined),
                     title: const Text('设置'),

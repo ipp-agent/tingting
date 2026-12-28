@@ -1,13 +1,18 @@
+import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:material_ui/material_ui.dart';
 
 import '../models.dart';
 import '../services/app_controller.dart';
+import '../services/player_service.dart';
+import '../services/settings_store.dart';
 import '../services/text_utils.dart';
+import '../services/transcript_service.dart';
 import 'app_scope.dart';
 import 'cache_page.dart';
 import 'launch_utils.dart';
+import 'transcript_page.dart';
 import 'theme.dart';
 import 'widgets.dart';
 
@@ -176,6 +181,61 @@ class PlayerPage extends StatelessWidget {
     }
   }
 
+  Future<void> _openTranscript(BuildContext context) async {
+    final AppController app = AppScope.of(context);
+    final Book? book = app.player.book;
+    final Chapter? chapter = app.player.chapter;
+    if (book == null || chapter == null) return;
+    try {
+      final List<TranscriptCue>? existing = await app.transcripts.load(
+        bookId: book.id,
+        chapterId: chapter.id,
+      );
+      if (existing == null) {
+        String? path = app.cache.pathOf(book.id, chapter.id);
+        if (path == null) {
+          final String url = app.player.playable?.url ?? '';
+          final Uri uri = Uri.parse(url);
+          if (uri.scheme == 'file') path = uri.toFilePath();
+        }
+        if (path != null) {
+          final List<TranscriptCue>? cues =
+              await AudioTranscriptReader.readCues(path);
+          if (cues != null && cues.isNotEmpty) {
+            await app.transcripts.save(
+              bookId: book.id,
+              chapterId: chapter.id,
+              cues: cues,
+            );
+          }
+        }
+      }
+    } catch (_) {
+      // 内嵌歌词读取失败不阻断手动导入文稿。
+    }
+    if (!context.mounted) return;
+    final PlayerTranscriptPosition position = PlayerTranscriptPosition(
+      app.player,
+    );
+    try {
+      await Navigator.push(
+        context,
+        MaterialPageRoute<void>(
+          builder: (BuildContext context) => TranscriptPage(
+            store: app.transcripts,
+            bookId: book.id,
+            chapterId: chapter.id,
+            chapterTitle: chapter.title,
+            positionListenable: position,
+            onSeek: app.player.seek,
+          ),
+        ),
+      );
+    } finally {
+      position.dispose();
+    }
+  }
+
   Future<void> _showMoreSheet(BuildContext context) async {
     final AppController app = AppScope.of(context);
     final Book? book = app.player.book;
@@ -197,6 +257,15 @@ class PlayerPage extends StatelessWidget {
                   launchExternal(context, book.sourceUrl);
                 },
               ),
+            ListTile(
+              leading: const Icon(Icons.lyrics_outlined),
+              title: const Text('章节文稿'),
+              subtitle: const Text('跟随播放、搜索、跳转或导入字幕'),
+              onTap: () {
+                Navigator.pop(sheetContext);
+                _openTranscript(context);
+              },
+            ),
             ListTile(
               leading: const Icon(Icons.queue_music_rounded),
               title: const Text('待播放列表'),
@@ -465,6 +534,7 @@ class PlayerPage extends StatelessWidget {
                     value: app.settings.autoPlayNext,
                     onChanged: app.settings.setAutoPlayNext,
                     title: const Text('自动连播下一集'),
+                    subtitle: const Text('关闭后，播完当前集即停止'),
                     dense: true,
                   ),
                   const Divider(height: 1),
@@ -527,7 +597,11 @@ class PlayerPage extends StatelessWidget {
   Widget build(BuildContext context) {
     final app = AppScope.of(context);
     return AnimatedBuilder(
-      animation: app.player,
+      animation: Listenable.merge(<Listenable>[
+        app.player,
+        app.settings,
+        app.library,
+      ]),
       builder: (BuildContext context, Widget? child) {
         final player = app.player;
         final Book? book = player.book;
@@ -552,12 +626,33 @@ class PlayerPage extends StatelessWidget {
             playing: player.isPlaying,
             buffering: player.isBuffering,
             speed: player.speed,
+            volume: player.volume,
+            playbackMode: app.settings.playbackModeFor(book.id),
+            seekStepSeconds: app.settings.seekStepSeconds,
+            skipIntroSeconds: app.settings.skipIntroFor(book.id),
+            skipOutroSeconds: app.settings.skipOutroFor(book.id),
+            skipSilence: app.settings.skipSilence,
+            appearance: app.settings.playerAppearance,
+            audioEffect: player.audioEffect,
+            audioEffectStatusText: player.audioEffectStatusText,
+            audioEffectsSupported: player.audioEffectsSupported,
+            notificationLayout: player.notificationLayout,
             sleepText: player.sleepRemainingText,
+            sleepMode: player.sleepMode,
+            sleepChaptersRemaining: player.sleepChaptersRemaining,
             isExternal: player.isExternal,
             live: player.isLive,
             error: player.error,
             onBack: () => Navigator.maybePop(context),
             onSeek: player.isLive ? null : player.seek,
+            onRewind: player.isLive || player.isExternal
+                ? null
+                : () => unawaited(player.rewind(app.settings.seekStepSeconds)),
+            onFastForward: player.isLive || player.isExternal
+                ? null
+                : () => unawaited(
+                    player.fastForward(app.settings.seekStepSeconds),
+                  ),
             onPlayPause: player.isExternal ? null : player.playPause,
             onPrevious: player.isLive ? null : () => _playIndex(context, -1),
             onNext: player.isLive ? null : () => _playIndex(context, 1),
@@ -566,13 +661,50 @@ class PlayerPage extends StatelessWidget {
             fromCache: player.playable?.cached ?? false,
             onCache: () => _showCacheSheet(context),
             onMore: () => _showMoreSheet(context),
+            onPlaybackMode: (PlaybackMode mode) {
+              unawaited(app.settings.setPlaybackMode(book.id, mode));
+            },
+            onVolume: player.isExternal
+                ? null
+                : (double value) {
+                    unawaited(app.setBookVolume(book.id, value));
+                  },
+            onSeekStepChanged: (int value) {
+              unawaited(app.settings.setSeekStepSeconds(value));
+            },
+            onSkipOffsets: player.isLive || player.isExternal
+                ? null
+                : (int intro, int outro) {
+                    unawaited(
+                      app.setBookSkip(
+                        book.id,
+                        introSeconds: intro,
+                        outroSeconds: outro,
+                      ),
+                    );
+                  },
+            onSkipSilence: player.isExternal
+                ? null
+                : (bool value) {
+                    unawaited(app.setSkipSilence(value));
+                  },
+            onAppearance: (String value) {
+              unawaited(app.setPlayerAppearance(value));
+            },
+            onAudioEffect: player.isExternal
+                ? null
+                : (String value) {
+                    unawaited(app.setAudioEffect(value));
+                  },
+            onNotificationLayout: (String value) {
+              unawaited(app.setNotificationLayout(value));
+            },
             onOpenSource: () {
               final String url = book.sourceUrl;
               if (url.isNotEmpty) launchExternal(context, url);
             },
             onSpeed: (double value) {
-              player.setSpeed(value);
-              app.settings.setSpeed(value);
+              unawaited(app.setBookSpeed(book.id, value));
             },
             onSleep: (int? minutes) {
               if (minutes == null || minutes <= 0) {
@@ -581,6 +713,12 @@ class PlayerPage extends StatelessWidget {
                 player.setSleepTimer(minutes);
               }
             },
+            onSleepCurrentChapter: player.isLive || player.isExternal
+                ? null
+                : player.setSleepAfterCurrentChapter,
+            onSleepChapterCount: player.isLive || player.isExternal
+                ? null
+                : player.setSleepAfterChapters,
             onFavorite: () => app.toggleFavorite(book),
             favorite: app.library.isFavorite(book.id),
           ),
@@ -601,13 +739,28 @@ class PlayerView extends StatelessWidget {
     required this.duration,
     required this.playing,
     required this.speed,
+    this.volume = 1.0,
+    this.playbackMode = PlaybackMode.sequential,
+    this.seekStepSeconds = 10,
+    this.skipIntroSeconds = 0,
+    this.skipOutroSeconds = 0,
+    this.skipSilence = false,
+    this.appearance = 'classic',
+    this.audioEffect = 'standard',
+    this.audioEffectStatusText = '标准 · 原声',
+    this.audioEffectsSupported = false,
+    this.notificationLayout = 'default',
     this.sleepText = '',
+    this.sleepMode = SleepTimerMode.off,
+    this.sleepChaptersRemaining = 0,
     this.isExternal = false,
     this.live = false,
     this.error,
     this.favorite = false,
     this.onBack,
     this.onSeek,
+    this.onRewind,
+    this.onFastForward,
     this.onPlayPause,
     this.onPrevious,
     this.onNext,
@@ -618,7 +771,17 @@ class PlayerView extends StatelessWidget {
     this.onCache,
     this.cached = false,
     this.onSpeed,
+    this.onVolume,
+    this.onPlaybackMode,
+    this.onSeekStepChanged,
+    this.onSkipOffsets,
+    this.onSkipSilence,
+    this.onAppearance,
+    this.onAudioEffect,
+    this.onNotificationLayout,
     this.onSleep,
+    this.onSleepCurrentChapter,
+    this.onSleepChapterCount,
     this.onFavorite,
     this.buffering = false,
   });
@@ -631,7 +794,20 @@ class PlayerView extends StatelessWidget {
   final bool playing;
   final bool buffering;
   final double speed;
+  final double volume;
+  final PlaybackMode playbackMode;
+  final int seekStepSeconds;
+  final int skipIntroSeconds;
+  final int skipOutroSeconds;
+  final bool skipSilence;
+  final String appearance;
+  final String audioEffect;
+  final String audioEffectStatusText;
+  final bool audioEffectsSupported;
+  final String notificationLayout;
   final String sleepText;
+  final SleepTimerMode sleepMode;
+  final int sleepChaptersRemaining;
   final bool isExternal;
   final bool live;
   final String? error;
@@ -643,6 +819,8 @@ class PlayerView extends StatelessWidget {
   /// 当前这一集是否已经在本地缓存里。
   final bool cached;
   final ValueChanged<Duration>? onSeek;
+  final VoidCallback? onRewind;
+  final VoidCallback? onFastForward;
   final VoidCallback? onPlayPause;
   final VoidCallback? onPrevious;
   final VoidCallback? onNext;
@@ -652,13 +830,26 @@ class PlayerView extends StatelessWidget {
   /// 当前播放的是本地缓存文件。
   final bool fromCache;
   final ValueChanged<double>? onSpeed;
+  final ValueChanged<double>? onVolume;
+  final ValueChanged<PlaybackMode>? onPlaybackMode;
+  final ValueChanged<int>? onSeekStepChanged;
+  final void Function(int introSeconds, int outroSeconds)? onSkipOffsets;
+  final ValueChanged<bool>? onSkipSilence;
+  final ValueChanged<String>? onAppearance;
+  final ValueChanged<String>? onAudioEffect;
+  final ValueChanged<String>? onNotificationLayout;
   final ValueChanged<int?>? onSleep;
+  final VoidCallback? onSleepCurrentChapter;
+  final ValueChanged<int>? onSleepChapterCount;
   final VoidCallback? onFavorite;
 
   @override
   Widget build(BuildContext context) {
     final ThemeData theme = Theme.of(context);
     final ColorScheme scheme = theme.colorScheme;
+    final String currentAppearance = SettingsStore.normalizePlayerAppearance(
+      appearance,
+    );
     final double total = duration.inSeconds.toDouble();
     final double max = total < 1 ? 1 : total;
     final double value = total < 1
@@ -666,21 +857,7 @@ class PlayerView extends StatelessWidget {
         : math.min(position.inSeconds.toDouble(), total).toDouble();
 
     return DecoratedBox(
-      decoration: BoxDecoration(
-        gradient: LinearGradient(
-          begin: Alignment.topCenter,
-          end: Alignment.bottomCenter,
-          colors: <Color>[
-            scheme.primaryContainer.withValues(alpha: 0.75),
-            Color.alphaBlend(
-              scheme.primaryContainer.withValues(alpha: 0.18),
-              scheme.surface,
-            ),
-            scheme.surface,
-          ],
-          stops: const <double>[0, 0.45, 1],
-        ),
-      ),
+      decoration: _backgroundDecoration(scheme, currentAppearance),
       child: SafeArea(
         child: Column(
           children: <Widget>[
@@ -688,10 +865,30 @@ class PlayerView extends StatelessWidget {
             Expanded(
               child: LayoutBuilder(
                 builder: (BuildContext context, BoxConstraints constraints) {
-                  final double cover = math.min(
-                    constraints.maxWidth - 96,
-                    constraints.maxHeight * 0.46,
-                  );
+                  final double cover = switch (currentAppearance) {
+                    'immersive' => math.max(
+                      160,
+                      math.min(
+                        constraints.maxWidth - 48,
+                        constraints.maxHeight * 0.56,
+                      ),
+                    ),
+                    'vinyl' => math.max(
+                      148,
+                      math.min(
+                        constraints.maxWidth - 72,
+                        constraints.maxHeight * 0.48,
+                      ),
+                    ),
+                    'minimal' || 'transcript' => 96.0,
+                    _ => math.max(
+                      148,
+                      math.min(
+                        constraints.maxWidth - 96,
+                        constraints.maxHeight * 0.46,
+                      ),
+                    ),
+                  };
                   return SingleChildScrollView(
                     padding: const EdgeInsets.symmetric(
                       horizontal: AppTheme.gutter,
@@ -701,50 +898,18 @@ class PlayerView extends StatelessWidget {
                         minHeight: constraints.maxHeight,
                       ),
                       child: Column(
-                        mainAxisAlignment: MainAxisAlignment.center,
+                        mainAxisAlignment:
+                            currentAppearance == 'minimal' ||
+                                currentAppearance == 'transcript'
+                            ? MainAxisAlignment.start
+                            : MainAxisAlignment.center,
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: <Widget>[
-                          Center(child: _cover(math.max(cover, 148))),
-                          const SizedBox(height: 28),
-                          Text(
-                            book.title,
-                            textAlign: TextAlign.center,
-                            maxLines: 2,
-                            overflow: TextOverflow.ellipsis,
-                            style: theme.textTheme.headlineSmall,
-                          ),
-                          const SizedBox(height: 6),
-                          Text(
-                            chapter.title,
-                            textAlign: TextAlign.center,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: theme.textTheme.bodyMedium!.copyWith(
-                              color: scheme.onSurfaceVariant,
-                            ),
-                          ),
-                          const SizedBox(height: 10),
-                          Center(
-                            child: Wrap(
-                              spacing: 6,
-                              children: <Widget>[
-                                InfoPill(
-                                  label: sourceName.isEmpty
-                                      ? book.sourceId
-                                      : sourceName,
-                                  icon: Icons.podcasts_rounded,
-                                  tone: InfoPillTone.primary,
-                                ),
-                                InfoPill(
-                                  label: fromCache ? '缓存' : '在线',
-                                  icon: fromCache
-                                      ? Icons.download_done_rounded
-                                      : Icons.cloud_outlined,
-                                ),
-                              ],
-                            ),
-                          ),
-                          const SizedBox(height: 20),
+                          ..._header(context, currentAppearance, cover),
+                          if (currentAppearance == 'transcript')
+                            _transcriptPlaceholder(context)
+                          else
+                            const SizedBox(height: 20),
                           if (isExternal)
                             _externalNotice(context)
                           else if (live)
@@ -788,7 +953,10 @@ class PlayerView extends StatelessWidget {
                           const SizedBox(height: 18),
                           _controls(context),
                           const SizedBox(height: 20),
-                          _secondaryActions(context),
+                          _secondaryActions(
+                            context,
+                            compact: currentAppearance == 'minimal',
+                          ),
                           if (error != null) ...<Widget>[
                             const SizedBox(height: 16),
                             Container(
@@ -817,6 +985,194 @@ class PlayerView extends StatelessWidget {
             ),
           ],
         ),
+      ),
+    );
+  }
+
+  BoxDecoration _backgroundDecoration(ColorScheme scheme, String appearance) {
+    if (appearance == 'minimal' || appearance == 'transcript') {
+      return BoxDecoration(color: scheme.surface);
+    }
+    if (appearance == 'immersive') {
+      return BoxDecoration(
+        gradient: LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: <Color>[
+            scheme.primary.withValues(alpha: 0.42),
+            scheme.primaryContainer,
+            scheme.secondaryContainer.withValues(alpha: 0.72),
+            scheme.surface,
+          ],
+          stops: const <double>[0, 0.4, 0.72, 1],
+        ),
+      );
+    }
+    if (appearance == 'vinyl') {
+      return BoxDecoration(
+        gradient: LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: <Color>[
+            Color.alphaBlend(
+              scheme.inverseSurface.withValues(alpha: 0.12),
+              scheme.surface,
+            ),
+            scheme.surface,
+          ],
+        ),
+      );
+    }
+    return BoxDecoration(
+      gradient: LinearGradient(
+        begin: Alignment.topCenter,
+        end: Alignment.bottomCenter,
+        colors: <Color>[
+          scheme.primaryContainer.withValues(alpha: 0.75),
+          Color.alphaBlend(
+            scheme.primaryContainer.withValues(alpha: 0.18),
+            scheme.surface,
+          ),
+          scheme.surface,
+        ],
+        stops: const <double>[0, 0.45, 1],
+      ),
+    );
+  }
+
+  List<Widget> _header(
+    BuildContext context,
+    String appearance,
+    double coverSize,
+  ) {
+    final ThemeData theme = Theme.of(context);
+    final ColorScheme scheme = theme.colorScheme;
+    final bool compact = appearance == 'minimal' || appearance == 'transcript';
+    if (compact) {
+      return <Widget>[
+        const SizedBox(height: 12),
+        Row(
+          children: <Widget>[
+            CoverImage(
+              url: book.coverUrl,
+              title: book.title,
+              width: coverSize,
+              height: coverSize,
+              radius: appearance == 'minimal' ? AppTheme.rXl : AppTheme.rMd,
+            ),
+            const SizedBox(width: 16),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: <Widget>[
+                  Text(
+                    book.title,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: theme.textTheme.titleLarge,
+                  ),
+                  const SizedBox(height: 6),
+                  Text(
+                    chapter.title,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: theme.textTheme.bodyMedium!.copyWith(
+                      color: scheme.onSurfaceVariant,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 20),
+      ];
+    }
+    return <Widget>[
+      Center(
+        child: appearance == 'vinyl'
+            ? _VinylDisc(
+                size: coverSize,
+                playing: playing,
+                coverUrl: book.coverUrl,
+                title: book.title,
+              )
+            : _cover(coverSize, immersive: appearance == 'immersive'),
+      ),
+      SizedBox(height: appearance == 'immersive' ? 32 : 28),
+      Text(
+        book.title,
+        textAlign: TextAlign.center,
+        maxLines: 2,
+        overflow: TextOverflow.ellipsis,
+        style: appearance == 'immersive'
+            ? theme.textTheme.headlineMedium
+            : theme.textTheme.headlineSmall,
+      ),
+      const SizedBox(height: 6),
+      Text(
+        chapter.title,
+        textAlign: TextAlign.center,
+        maxLines: 2,
+        overflow: TextOverflow.ellipsis,
+        style: theme.textTheme.bodyMedium!.copyWith(
+          color: scheme.onSurfaceVariant,
+        ),
+      ),
+      const SizedBox(height: 10),
+      Center(
+        child: Wrap(
+          spacing: 6,
+          runSpacing: 6,
+          children: <Widget>[
+            InfoPill(
+              label: sourceName.isEmpty ? book.sourceId : sourceName,
+              icon: Icons.podcasts_rounded,
+              tone: InfoPillTone.primary,
+            ),
+            InfoPill(
+              label: fromCache ? '缓存' : '在线',
+              icon: fromCache
+                  ? Icons.download_done_rounded
+                  : Icons.cloud_outlined,
+            ),
+          ],
+        ),
+      ),
+    ];
+  }
+
+  Widget _transcriptPlaceholder(BuildContext context) {
+    final ThemeData theme = Theme.of(context);
+    final ColorScheme scheme = theme.colorScheme;
+    return Container(
+      constraints: const BoxConstraints(minHeight: 220),
+      margin: const EdgeInsets.only(bottom: 20),
+      padding: const EdgeInsets.all(24),
+      decoration: BoxDecoration(
+        color: AppTheme.containerOf(scheme),
+        borderRadius: BorderRadius.circular(AppTheme.rLg),
+        border: Border.all(color: scheme.outlineVariant),
+      ),
+      child: Column(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: <Widget>[
+          Icon(
+            Icons.subtitles_outlined,
+            size: 40,
+            color: scheme.onSurfaceVariant,
+          ),
+          const SizedBox(height: 16),
+          Text('当前集暂无文稿', style: theme.textTheme.titleMedium),
+          const SizedBox(height: 8),
+          Text(
+            '从文稿页导入字幕后显示',
+            textAlign: TextAlign.center,
+            style: theme.textTheme.bodyMedium!.copyWith(
+              color: scheme.onSurfaceVariant,
+            ),
+          ),
+        ],
       ),
     );
   }
@@ -850,6 +1206,12 @@ class PlayerView extends StatelessWidget {
             ],
           ),
         ),
+        if (onAppearance != null)
+          IconButton(
+            icon: const Icon(Icons.palette_outlined, size: 23),
+            tooltip: '播放器外观',
+            onPressed: () => _showAppearanceSheet(context),
+          ),
         IconButton(
           icon: const Icon(Icons.more_horiz_rounded, size: 24),
           tooltip: '更多',
@@ -859,7 +1221,7 @@ class PlayerView extends StatelessWidget {
     );
   }
 
-  Widget _cover(double size) {
+  Widget _cover(double size, {bool immersive = false}) {
     return Builder(
       builder: (BuildContext context) {
         final ColorScheme scheme = Theme.of(context).colorScheme;
@@ -870,8 +1232,8 @@ class PlayerView extends StatelessWidget {
             borderRadius: BorderRadius.circular(AppTheme.rXl),
             boxShadow: <BoxShadow>[
               BoxShadow(
-                color: scheme.primary.withValues(alpha: 0.16),
-                blurRadius: 48,
+                color: scheme.primary.withValues(alpha: immersive ? 0.3 : 0.16),
+                blurRadius: immersive ? 64 : 48,
                 spreadRadius: -10,
                 offset: const Offset(0, 14),
               ),
@@ -889,66 +1251,95 @@ class PlayerView extends StatelessWidget {
 
   Widget _controls(BuildContext context) {
     final ColorScheme scheme = Theme.of(context).colorScheme;
-    return Row(
-      mainAxisAlignment: MainAxisAlignment.center,
+    return Column(
+      mainAxisSize: MainAxisSize.min,
       children: <Widget>[
-        if (onQueue != null)
-          IconButton(
-            iconSize: 28,
-            icon: const Icon(Icons.queue_music_rounded),
-            tooltip: '待播放列表',
-            onPressed: onQueue,
-          ),
-        if (!live && onQueue != null) const SizedBox(width: 4),
-        if (!live)
-          IconButton(
-            iconSize: 34,
-            icon: const Icon(Icons.skip_previous_rounded),
-            tooltip: '上一集',
-            onPressed: onPrevious,
-          ),
-        if (!live) const SizedBox(width: 20),
-        SizedBox(
-          width: 76,
-          height: 76,
-          child: Material(
-            color: scheme.primary,
-            shape: const CircleBorder(),
-            elevation: 2,
-            shadowColor: scheme.primary.withValues(alpha: 0.4),
-            clipBehavior: Clip.antiAlias,
-            child: InkWell(
-              onTap: onPlayPause,
-              child: buffering
-                  ? Padding(
-                      padding: const EdgeInsets.all(22),
-                      child: CircularProgressIndicator(
-                        strokeWidth: 3,
-                        color: scheme.onPrimary,
-                      ),
-                    )
-                  : Icon(
-                      playing ? Icons.pause_rounded : Icons.play_arrow_rounded,
-                      size: 40,
-                      color: scheme.onPrimary,
-                    ),
+        Wrap(
+          alignment: WrapAlignment.center,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          spacing: 12,
+          runSpacing: 8,
+          children: <Widget>[
+            if (onQueue != null)
+              IconButton(
+                iconSize: 28,
+                icon: const Icon(Icons.queue_music_rounded),
+                tooltip: '待播放列表',
+                onPressed: onQueue,
+              ),
+            if (!live)
+              IconButton(
+                iconSize: 34,
+                icon: const Icon(Icons.skip_previous_rounded),
+                tooltip: '上一集',
+                onPressed: onPrevious,
+              ),
+            SizedBox(
+              width: 76,
+              height: 76,
+              child: Material(
+                color: scheme.primary,
+                shape: const CircleBorder(),
+                elevation: 2,
+                shadowColor: scheme.primary.withValues(alpha: 0.4),
+                clipBehavior: Clip.antiAlias,
+                child: InkWell(
+                  onTap: onPlayPause,
+                  child: buffering
+                      ? Padding(
+                          padding: const EdgeInsets.all(22),
+                          child: CircularProgressIndicator(
+                            strokeWidth: 3,
+                            color: scheme.onPrimary,
+                          ),
+                        )
+                      : Icon(
+                          playing
+                              ? Icons.pause_rounded
+                              : Icons.play_arrow_rounded,
+                          size: 40,
+                          color: scheme.onPrimary,
+                        ),
+                ),
+              ),
             ),
-          ),
+            if (!live)
+              IconButton(
+                iconSize: 34,
+                icon: const Icon(Icons.skip_next_rounded),
+                tooltip: '下一集',
+                onPressed: onNext,
+              ),
+          ],
         ),
-        if (!live) ...<Widget>[
-          const SizedBox(width: 20),
-          IconButton(
-            iconSize: 34,
-            icon: const Icon(Icons.skip_next_rounded),
-            tooltip: '下一集',
-            onPressed: onNext,
+        if (onRewind != null || onFastForward != null) ...<Widget>[
+          const SizedBox(height: 8),
+          Wrap(
+            alignment: WrapAlignment.center,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            spacing: 16,
+            runSpacing: 4,
+            children: <Widget>[
+              if (onRewind != null)
+                TextButton.icon(
+                  onPressed: onRewind,
+                  icon: const Icon(Icons.fast_rewind_rounded),
+                  label: Text('$seekStepSeconds 秒'),
+                ),
+              if (onFastForward != null)
+                TextButton.icon(
+                  onPressed: onFastForward,
+                  icon: const Icon(Icons.fast_forward_rounded),
+                  label: Text('$seekStepSeconds 秒'),
+                ),
+            ],
           ),
         ],
       ],
     );
   }
 
-  Widget _secondaryActions(BuildContext context) {
+  Widget _secondaryActions(BuildContext context, {bool compact = false}) {
     final ThemeData theme = Theme.of(context);
     final ColorScheme scheme = theme.colorScheme;
     return Wrap(
@@ -956,7 +1347,30 @@ class PlayerView extends StatelessWidget {
       spacing: 6,
       runSpacing: 8,
       children: <Widget>[
-        if (onCache != null && !live)
+        if (!compact && onPlaybackMode != null)
+          _actionPill(
+            context,
+            icon: switch (playbackMode) {
+              PlaybackMode.sequential => Icons.format_list_numbered_rounded,
+              PlaybackMode.single => Icons.repeat_one_rounded,
+              PlaybackMode.list => Icons.repeat_rounded,
+            },
+            label: switch (playbackMode) {
+              PlaybackMode.sequential => '顺序播放',
+              PlaybackMode.single => '单曲循环',
+              PlaybackMode.list => '列表循环',
+            },
+            active: playbackMode != PlaybackMode.sequential,
+            onTap: () {
+              final PlaybackMode next = switch (playbackMode) {
+                PlaybackMode.sequential => PlaybackMode.single,
+                PlaybackMode.single => PlaybackMode.list,
+                PlaybackMode.list => PlaybackMode.sequential,
+              };
+              onPlaybackMode!.call(next);
+            },
+          ),
+        if (!compact && onCache != null && !live)
           _actionPill(
             context,
             icon: cached
@@ -973,6 +1387,53 @@ class PlayerView extends StatelessWidget {
             label: '${speed.toString().replaceAll('.0', '')}x',
             onTap: () => _showSpeedSheet(context),
           ),
+        if (onVolume != null)
+          _actionPill(
+            context,
+            icon: Icons.volume_up_rounded,
+            label: '音量 ${volume.toStringAsFixed(1)}',
+            onTap: () => _showVolumeSheet(context),
+          ),
+        if (!compact && onSeekStepChanged != null && !live)
+          _actionPill(
+            context,
+            icon: Icons.av_timer_rounded,
+            label: '步长 $seekStepSeconds 秒',
+            onTap: () => _showSeekStepSheet(context),
+          ),
+        if (!compact && onSkipOffsets != null && !live)
+          _actionPill(
+            context,
+            icon: Icons.cut_outlined,
+            label: skipIntroSeconds == 0 && skipOutroSeconds == 0
+                ? '片头片尾'
+                : '片头 $skipIntroSeconds / 片尾 $skipOutroSeconds 秒',
+            active: skipIntroSeconds > 0 || skipOutroSeconds > 0,
+            onTap: () => _showSkipOffsetsSheet(context),
+          ),
+        if (!compact && onSkipSilence != null && !live)
+          _actionPill(
+            context,
+            icon: Icons.volume_off_outlined,
+            label: '跳过静音',
+            active: skipSilence,
+            onTap: () => onSkipSilence!(!skipSilence),
+          ),
+        if (onAudioEffect != null)
+          _actionPill(
+            context,
+            icon: Icons.equalizer_rounded,
+            label: '音效 · ${audioEffectPresetFor(audioEffect).label}',
+            active: audioEffect != 'standard',
+            onTap: () => _showAudioEffectSheet(context),
+          ),
+        if (onNotificationLayout != null)
+          _actionPill(
+            context,
+            icon: Icons.notifications_outlined,
+            label: '通知 · ${_notificationLayoutLabel(notificationLayout)}',
+            onTap: () => _showNotificationSheet(context),
+          ),
         _actionPill(
           context,
           icon: Icons.bedtime_outlined,
@@ -980,19 +1441,26 @@ class PlayerView extends StatelessWidget {
           onTap: () => _showSleepSheet(context),
           active: sleepText.isNotEmpty,
         ),
-        _actionPill(
-          context,
-          icon: favorite
-              ? Icons.favorite_rounded
-              : Icons.favorite_border_rounded,
-          label: favorite ? '已收藏' : '收藏',
-          onTap: onFavorite,
-          active: favorite,
-          activeColor: scheme.primary,
-        ),
+        if (!compact)
+          _actionPill(
+            context,
+            icon: favorite
+                ? Icons.favorite_rounded
+                : Icons.favorite_border_rounded,
+            label: favorite ? '已收藏' : '收藏',
+            onTap: onFavorite,
+            active: favorite,
+            activeColor: scheme.primary,
+          ),
       ],
     );
   }
+
+  String _notificationLayoutLabel(String value) => switch (value) {
+    'audiobook' => '听书',
+    'chapter' => '章节',
+    _ => '默认',
+  };
 
   Widget _actionPill(
     BuildContext context, {
@@ -1103,6 +1571,242 @@ class PlayerView extends StatelessWidget {
     );
   }
 
+  Future<void> _showAppearanceSheet(BuildContext context) async {
+    const List<({String id, String label})> choices =
+        <({String id, String label})>[
+          (id: 'classic', label: '经典'),
+          (id: 'immersive', label: '沉浸'),
+          (id: 'vinyl', label: '黑胶'),
+          (id: 'minimal', label: '极简'),
+          (id: 'transcript', label: '文稿'),
+        ];
+    final String? picked = await showModalBottomSheet<String>(
+      context: context,
+      builder: (BuildContext sheetContext) => _SheetScaffold(
+        title: '播放器外观',
+        subtitle: '五种布局共用完整播放控制，选择会自动保存',
+        child: Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          children: choices
+              .map(
+                (({String id, String label}) choice) => ChoicePill(
+                  label: choice.label,
+                  selected: appearance == choice.id,
+                  onTap: () => Navigator.pop(sheetContext, choice.id),
+                ),
+              )
+              .toList(),
+        ),
+      ),
+    );
+    if (picked != null) onAppearance?.call(picked);
+  }
+
+  Future<void> _showAudioEffectSheet(BuildContext context) async {
+    final String? picked = await showModalBottomSheet<String>(
+      context: context,
+      builder: (BuildContext sheetContext) => _SheetScaffold(
+        title: '播放音效',
+        subtitle: audioEffectStatusText,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: <Widget>[
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: AudioEffectPreset.values
+                  .map(
+                    (AudioEffectPreset preset) => ChoicePill(
+                      label: preset.label,
+                      selected: audioEffect == preset.id,
+                      onTap: () => Navigator.pop(sheetContext, preset.id),
+                    ),
+                  )
+                  .toList(),
+            ),
+            const SizedBox(height: 12),
+            Text(
+              audioEffectsSupported
+                  ? '均衡器会按设备实际频段映射增益；设备不支持时自动回退原声，不中断播放。'
+                  : '当前使用原声。音效选择会保存，在支持的 Android 设备上恢复。',
+              style: Theme.of(context).textTheme.bodySmall,
+            ),
+          ],
+        ),
+      ),
+    );
+    if (picked != null) onAudioEffect?.call(picked);
+  }
+
+  Future<void> _showNotificationSheet(BuildContext context) async {
+    const List<({String id, String label})> choices =
+        <({String id, String label})>[
+          (id: 'default', label: '默认'),
+          (id: 'audiobook', label: '听书'),
+          (id: 'chapter', label: '章节'),
+        ];
+    final String? picked = await showModalBottomSheet<String>(
+      context: context,
+      builder: (BuildContext sheetContext) => _SheetScaffold(
+        title: '通知栏布局',
+        subtitle: '保存偏好，并在下一次加载或切集时写入媒体信息',
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: <Widget>[
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: choices
+                  .map(
+                    (({String id, String label}) choice) => ChoicePill(
+                      label: choice.label,
+                      selected: notificationLayout == choice.id,
+                      onTap: () => Navigator.pop(sheetContext, choice.id),
+                    ),
+                  )
+                  .toList(),
+            ),
+            const SizedBox(height: 12),
+            Text(
+              '听书布局将前后操作语义设为快退/快进，默认与章节布局设为上一集/下一集。实际通知按钮由 just_audio_background 与系统决定，不保证新增系统不支持的按钮。',
+              style: Theme.of(context).textTheme.bodySmall,
+            ),
+          ],
+        ),
+      ),
+    );
+    if (picked != null) onNotificationLayout?.call(picked);
+  }
+
+  Future<void> _showVolumeSheet(BuildContext context) async {
+    double value = volume.clamp(0.0, 5.0);
+    final double? picked = await showModalBottomSheet<double>(
+      context: context,
+      builder: (BuildContext sheetContext) => StatefulBuilder(
+        builder: (BuildContext context, StateSetter setSheetState) {
+          return _SheetScaffold(
+            title: '本书音量',
+            subtitle: '0.0–5.0，切换书籍后恢复各自的音量',
+            child: Column(
+              children: <Widget>[
+                Slider(
+                  value: value,
+                  min: 0,
+                  max: 5,
+                  divisions: 50,
+                  label: value.toStringAsFixed(1),
+                  onChanged: (double next) => setSheetState(() => value = next),
+                ),
+                Text(
+                  value.toStringAsFixed(1),
+                  style: Theme.of(context).textTheme.titleLarge,
+                ),
+                const SizedBox(height: 16),
+                PrimaryButton(
+                  label: '应用音量 ${value.toStringAsFixed(1)}',
+                  expanded: true,
+                  onPressed: () => Navigator.pop(sheetContext, value),
+                ),
+              ],
+            ),
+          );
+        },
+      ),
+    );
+    if (picked != null) onVolume?.call(picked);
+  }
+
+  Future<void> _showSeekStepSheet(BuildContext context) async {
+    int value = seekStepSeconds.clamp(5, 120);
+    final int? picked = await showModalBottomSheet<int>(
+      context: context,
+      builder: (BuildContext sheetContext) => StatefulBuilder(
+        builder: (BuildContext context, StateSetter setSheetState) {
+          return _SheetScaffold(
+            title: '快进快退步长',
+            subtitle: '全局设置，可选 5–120 秒',
+            child: Column(
+              children: <Widget>[
+                Slider(
+                  value: value.toDouble(),
+                  min: 5,
+                  max: 120,
+                  divisions: 115,
+                  label: '$value 秒',
+                  onChanged: (double next) =>
+                      setSheetState(() => value = next.round()),
+                ),
+                Text('$value 秒', style: Theme.of(context).textTheme.titleLarge),
+                const SizedBox(height: 16),
+                PrimaryButton(
+                  label: '使用 $value 秒步长',
+                  expanded: true,
+                  onPressed: () => Navigator.pop(sheetContext, value),
+                ),
+              ],
+            ),
+          );
+        },
+      ),
+    );
+    if (picked != null) onSeekStepChanged?.call(picked);
+  }
+
+  Future<void> _showSkipOffsetsSheet(BuildContext context) async {
+    int intro = skipIntroSeconds.clamp(0, 600);
+    int outro = skipOutroSeconds.clamp(0, 600);
+    final ({int intro, int outro})? picked =
+        await showModalBottomSheet<({int intro, int outro})>(
+          context: context,
+          builder: (BuildContext sheetContext) => StatefulBuilder(
+            builder: (BuildContext context, StateSetter setSheetState) {
+              return _SheetScaffold(
+                title: '本书片头片尾',
+                subtitle: '开始播放时跳过片头，到片尾前自动完成本集',
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: <Widget>[
+                    Text('跳过片头 $intro 秒'),
+                    Slider(
+                      value: intro.toDouble(),
+                      min: 0,
+                      max: 600,
+                      divisions: 120,
+                      label: '$intro 秒',
+                      onChanged: (double next) =>
+                          setSheetState(() => intro = next.round()),
+                    ),
+                    Text('跳过片尾 $outro 秒'),
+                    Slider(
+                      value: outro.toDouble(),
+                      min: 0,
+                      max: 600,
+                      divisions: 120,
+                      label: '$outro 秒',
+                      onChanged: (double next) =>
+                          setSheetState(() => outro = next.round()),
+                    ),
+                    const SizedBox(height: 8),
+                    PrimaryButton(
+                      label: '保存片头片尾',
+                      expanded: true,
+                      onPressed: () => Navigator.pop(sheetContext, (
+                        intro: intro,
+                        outro: outro,
+                      )),
+                    ),
+                  ],
+                ),
+              );
+            },
+          ),
+        );
+    if (picked != null) {
+      onSkipOffsets?.call(picked.intro, picked.outro);
+    }
+  }
+
   Future<void> _showSpeedSheet(BuildContext context) async {
     double value = speed.clamp(0.5, 3.0);
     final double? picked = await showModalBottomSheet<double>(
@@ -1115,7 +1819,7 @@ class PlayerView extends StatelessWidget {
               .replaceAll(RegExp(r'\.$'), '');
           return _SheetScaffold(
             title: '播放速度',
-            subtitle: '0.5x–3.0x 任意调，语速会记住',
+            subtitle: '本书独立设置，0.5x–3.0x；新书使用全局默认倍速',
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: <Widget>[
@@ -1206,11 +1910,44 @@ class PlayerView extends StatelessWidget {
                     }
                   },
                 ),
+                if (onSleepCurrentChapter != null)
+                  ChoicePill(
+                    label: '当前集结束',
+                    selected: sleepMode == SleepTimerMode.chapterEnd,
+                    onTap: () {
+                      onSleepCurrentChapter!.call();
+                      Navigator.pop(sheetContext);
+                    },
+                  ),
+                if (onSleepChapterCount != null) ...<Widget>[
+                  for (final int count in <int>[2, 3, 5, 10])
+                    ChoicePill(
+                      label: '播完 $count 集',
+                      selected:
+                          sleepMode == SleepTimerMode.chapterCount &&
+                          sleepChaptersRemaining == count,
+                      onTap: () {
+                        onSleepChapterCount!(count);
+                        Navigator.pop(sheetContext);
+                      },
+                    ),
+                  ChoicePill(
+                    label: '自定义集数…',
+                    selected: false,
+                    onTap: () async {
+                      final int? count = await _askChapterCount(context);
+                      if (count != null && sheetContext.mounted) {
+                        onSleepChapterCount!(count);
+                        Navigator.pop(sheetContext);
+                      }
+                    },
+                  ),
+                ],
               ],
             ),
             const SizedBox(height: 8),
             Text(
-              '可选 1–720 分钟；关闭重开应用后定时会失效。',
+              '可选 1–720 分钟、当前集结束或播完 N 集；最后 10 秒音量渐弱，停止后恢复。',
               style: Theme.of(context).textTheme.bodySmall,
             ),
           ],
@@ -1256,6 +1993,176 @@ class PlayerView extends StatelessWidget {
     controller.dispose();
     return minutes;
   }
+
+  Future<int?> _askChapterCount(BuildContext context) async {
+    final TextEditingController controller = TextEditingController(text: '3');
+    final int? count = await showDialog<int>(
+      context: context,
+      builder: (BuildContext dialogContext) => AlertDialog(
+        title: const Text('播完指定集数'),
+        content: TextField(
+          controller: controller,
+          keyboardType: TextInputType.number,
+          autofocus: true,
+          decoration: const InputDecoration(
+            labelText: '集数（包含当前集）',
+            helperText: '1–100',
+          ),
+        ),
+        actions: <Widget>[
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext),
+            child: const Text('取消'),
+          ),
+          TextButton(
+            onPressed: () {
+              final int? value = int.tryParse(controller.text.trim());
+              if (value == null || value < 1 || value > 100) return;
+              Navigator.pop(dialogContext, value);
+            },
+            child: const Text('开始'),
+          ),
+        ],
+      ),
+    );
+    controller.dispose();
+    return count;
+  }
+}
+
+class _VinylDisc extends StatefulWidget {
+  const _VinylDisc({
+    required this.size,
+    required this.playing,
+    required this.coverUrl,
+    required this.title,
+  });
+
+  final double size;
+  final bool playing;
+  final String coverUrl;
+  final String title;
+
+  @override
+  State<_VinylDisc> createState() => _VinylDiscState();
+}
+
+class _VinylDiscState extends State<_VinylDisc>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _controller = AnimationController(
+    vsync: this,
+    duration: const Duration(seconds: 12),
+  );
+
+  @override
+  void initState() {
+    super.initState();
+    _syncRotation();
+  }
+
+  @override
+  void didUpdateWidget(covariant _VinylDisc oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.playing != widget.playing) _syncRotation();
+  }
+
+  void _syncRotation() {
+    if (widget.playing) {
+      if (!_controller.isAnimating) _controller.repeat();
+    } else if (_controller.isAnimating) {
+      // 保留当前角度，继续播放时从这里接着转。
+      _controller.stop();
+    }
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final ColorScheme scheme = Theme.of(context).colorScheme;
+    return Semantics(
+      label: '黑胶唱片，播放时旋转',
+      child: SizedBox(
+        width: widget.size,
+        height: widget.size,
+        child: RotationTransition(
+          key: const ValueKey<String>('vinyl-disc-rotation'),
+          turns: _controller,
+          child: CustomPaint(
+            foregroundPainter: const _VinylGroovesPainter(),
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                gradient: const RadialGradient(
+                  colors: <Color>[
+                    Color(0xFF333338),
+                    Color(0xFF111114),
+                    Color(0xFF050506),
+                  ],
+                  stops: <double>[0, 0.55, 1],
+                ),
+                boxShadow: <BoxShadow>[
+                  BoxShadow(
+                    color: scheme.shadow.withValues(alpha: 0.35),
+                    blurRadius: 28,
+                    offset: const Offset(0, 14),
+                  ),
+                ],
+              ),
+              child: Stack(
+                alignment: Alignment.center,
+                children: <Widget>[
+                  CoverImage(
+                    url: widget.coverUrl,
+                    title: widget.title,
+                    width: widget.size * 0.44,
+                    height: widget.size * 0.44,
+                    radius: widget.size * 0.22,
+                  ),
+                  Container(
+                    width: math.max(8, widget.size * 0.035),
+                    height: math.max(8, widget.size * 0.035),
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      color: scheme.surface,
+                      border: Border.all(color: scheme.outline, width: 2),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _VinylGroovesPainter extends CustomPainter {
+  const _VinylGroovesPainter();
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final Offset center = size.center(Offset.zero);
+    final Paint paint = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1
+      ..color = const Color(0xFFFFFFFF).withValues(alpha: 0.09);
+    for (
+      double radius = size.width * 0.28;
+      radius < size.width * 0.49;
+      radius += 6
+    ) {
+      canvas.drawCircle(center, radius, paint);
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _VinylGroovesPainter oldDelegate) => false;
 }
 
 class _SheetScaffold extends StatelessWidget {

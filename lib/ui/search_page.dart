@@ -349,11 +349,16 @@ class _SearchPageState extends State<SearchPage> {
         ],
       );
     }
-    if (_results.isEmpty) {
+    final List<Book> visibleResults = _sourceId == null
+        ? _results
+        : _results.where((Book book) => book.sourceId == _sourceId).toList();
+    if (visibleResults.isEmpty) {
       return EmptyView(
         icon: Icons.search_off_rounded,
         title: '没有找到「$_searched」',
-        message: _failedSources.isEmpty
+        message: _results.isNotEmpty
+            ? '当前来源没有结果，切换到「全部源」查看其他来源。'
+            : _failedSources.isEmpty
             ? '换个关键词，或者在「设置」里多启用几个数据源。'
             : '${_failedSources.length} 个数据源暂时不可用'
                   '（${_failedSources.join('、')}），换个关键词或稍后重试。',
@@ -368,7 +373,7 @@ class _SearchPageState extends State<SearchPage> {
         AppTheme.gutter,
         24,
       ),
-      itemCount: _results.length + 1,
+      itemCount: visibleResults.length + 1,
       separatorBuilder: (BuildContext context, int index) =>
           const SizedBox(height: 10),
       itemBuilder: (BuildContext context, int index) {
@@ -379,7 +384,9 @@ class _SearchPageState extends State<SearchPage> {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: <Widget>[
                 Text(
-                  '「$_searched」共 ${_results.length} 个结果',
+                  _sourceId == null
+                      ? '「$_searched」共 ${_results.length} 个结果'
+                      : '当前来源 ${visibleResults.length} 个 · 全部 ${_results.length} 个结果',
                   style: Theme.of(context).textTheme.bodySmall!
                       .copyWith(color: scheme.onSurfaceVariant),
                 ),
@@ -391,7 +398,7 @@ class _SearchPageState extends State<SearchPage> {
             ),
           );
         }
-        final Book book = _results[index - 1];
+        final Book book = visibleResults[index - 1];
         final String sourceName =
             AppScope.of(context).sourceOf(book.sourceId)?.name ?? '';
         return BookTileCard(

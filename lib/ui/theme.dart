@@ -7,8 +7,21 @@ import 'package:material_ui/material_ui.dart';
 class AppTheme {
   const AppTheme._();
 
-  /// 品牌种子色：松石绿。沉稳、耐看，适合长时间闭眼收听。
+  /// 默认品牌种子色：松石绿。沉稳、耐看，适合长时间闭眼收听。
   static const Color seed = Color(0xFF2F6B5C);
+
+  static const List<Color> seedPalette = <Color>[
+    seed,
+    Color(0xFF3567A8),
+    Color(0xFF7357A6),
+    Color(0xFF8A5A16),
+    Color(0xFFA3475C),
+    Color(0xFF166B75),
+    Color(0xFF50555F),
+  ];
+
+  static Color seedAt(int index) =>
+      seedPalette[index.clamp(0, seedPalette.length - 1)];
 
   /// 圆角令牌，对应 MD3 的 shape scale。
   static const double rXs = 8;
@@ -19,25 +32,29 @@ class AppTheme {
 
   /// [fontFamily] 一般留空（跟随系统字体），截图 / 走查时可指定一个中文字体，
   /// 保证所有组件主题里的文字样式用的是同一个字族。
-  static ThemeData light({String? fontFamily}) =>
-      _build(Brightness.light, fontFamily);
+  static ThemeData light({String? fontFamily, int seedIndex = 0}) =>
+      _build(Brightness.light, fontFamily, seedIndex);
 
-  static ThemeData dark({String? fontFamily}) =>
-      _build(Brightness.dark, fontFamily);
+  static ThemeData dark({String? fontFamily, int seedIndex = 0}) =>
+      _build(Brightness.dark, fontFamily, seedIndex);
 
   /// 页面排版用的左右留白。
   static const double gutter = 20;
 
-  static ThemeData _build(Brightness brightness, String? fontFamily) {
+  static ThemeData _build(
+    Brightness brightness,
+    String? fontFamily,
+    int seedIndex,
+  ) {
     final bool isDark = brightness == Brightness.dark;
+    final Color seedColor = seedAt(seedIndex);
     final ColorScheme base = ColorScheme.fromSeed(
-      seedColor: seed,
+      seedColor: seedColor,
       brightness: brightness,
     );
-    // 让中性色更“绿一点”，贴近品牌调性。
     final ColorScheme scheme = base.copyWith(
       surface: Color.alphaBlend(
-        seed.withValues(alpha: isDark ? 0.05 : 0.03),
+        seedColor.withValues(alpha: isDark ? 0.05 : 0.03),
         base.surface,
       ),
     );

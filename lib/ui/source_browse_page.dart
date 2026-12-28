@@ -30,6 +30,7 @@ class _SourceBrowsePageState extends State<SourceBrowsePage> {
   int _importTab = 0;
   List<Book> _books = <Book>[];
   bool _loading = false;
+  bool _gridMode = true;
   String? _error;
 
   ContentSource? get _source => AppScope.of(context).sourceOf(widget.sourceId);
@@ -177,6 +178,14 @@ class _SourceBrowsePageState extends State<SourceBrowsePage> {
               icon: const Icon(Icons.search_rounded),
               tooltip: '在这个书源里搜索',
               onPressed: _searchHere,
+            ),
+          if (source.supportsCatalog)
+            IconButton(
+              icon: Icon(
+                _gridMode ? Icons.view_list_rounded : Icons.grid_view_rounded,
+              ),
+              tooltip: _gridMode ? '切换列表视图' : '切换网格视图',
+              onPressed: () => setState(() => _gridMode = !_gridMode),
             ),
           if (source.supportsCatalog)
             IconButton(
@@ -336,25 +345,51 @@ class _SourceBrowsePageState extends State<SourceBrowsePage> {
         MediaQuery.of(context).size.width - AppTheme.gutter * 2;
     return RefreshIndicator(
       onRefresh: _load,
-      child: GridView.builder(
-        physics: const AlwaysScrollableScrollPhysics(),
-        padding: const EdgeInsets.fromLTRB(
-          AppTheme.gutter,
-          16,
-          AppTheme.gutter,
-          28,
-        ),
-        gridDelegate: BookGridMetrics.delegate(available),
-        itemCount: _books.length,
-        itemBuilder: (BuildContext context, int index) {
-          final Book book = _books[index];
-          return BookCard(
-            book: book,
-            live: book.extra['live'] == true,
-            onTap: () => _openBook(book),
-          );
-        },
-      ),
+      child: _gridMode
+          ? GridView.builder(
+              physics: const AlwaysScrollableScrollPhysics(),
+              padding: const EdgeInsets.fromLTRB(
+                AppTheme.gutter,
+                16,
+                AppTheme.gutter,
+                28,
+              ),
+              gridDelegate: BookGridMetrics.delegate(available),
+              itemCount: _books.length,
+              itemBuilder: (BuildContext context, int index) {
+                final Book book = _books[index];
+                return BookCard(
+                  book: book,
+                  live: book.extra['live'] == true,
+                  onTap: () => _openBook(book),
+                );
+              },
+            )
+          : ListView.separated(
+              physics: const AlwaysScrollableScrollPhysics(),
+              padding: const EdgeInsets.fromLTRB(
+                AppTheme.gutter,
+                16,
+                AppTheme.gutter,
+                28,
+              ),
+              itemCount: _books.length,
+              separatorBuilder: (BuildContext context, int index) =>
+                  const SizedBox(height: 10),
+              itemBuilder: (BuildContext context, int index) {
+                final Book book = _books[index];
+                return BookTileCard(
+                  book: book,
+                  onTap: () => _openBook(book),
+                  subtitle: book.extra['live'] == true
+                      ? <String>[
+                          if (book.author.isNotEmpty) book.author,
+                          '直播中',
+                        ].join(' · ')
+                      : null,
+                );
+              },
+            ),
     );
   }
 }

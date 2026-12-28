@@ -31,6 +31,12 @@ class SourceRegistry {
 
   List<ContentSource> get sources => List<ContentSource>.unmodifiable(_sources);
 
+  /// 注册一个独立实现；同 id 时替换旧实例，避免热重载后重复出现。
+  void register(ContentSource source) {
+    _sources.removeWhere((ContentSource item) => item.id == source.id);
+    _sources.add(source);
+  }
+
   /// 用一组新实例替换某个前缀的源（自定义书源 / 动态规则源用）。
   void replaceByPrefix(String prefix, List<ContentSource> items) {
     _sources.removeWhere(

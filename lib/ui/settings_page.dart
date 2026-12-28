@@ -116,10 +116,10 @@ class _SettingsPageState extends State<SettingsPage> {
             ),
             _section(
               title: '外观',
-              subtitle: 'Material 3 配色随主题切换',
+              subtitle: 'Material 3 配色模式与 7 种品牌种子色',
               children: <Widget>[
                 Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 4, 16, 16),
+                  padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
                   child: Wrap(
                     spacing: 8,
                     runSpacing: 8,
@@ -127,6 +127,31 @@ class _SettingsPageState extends State<SettingsPage> {
                       _themeChip('跟随系统', 'system'),
                       _themeChip('浅色', 'light'),
                       _themeChip('深色', 'dark'),
+                    ],
+                  ),
+                ),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+                  child: Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: <Widget>[
+                      for (final MapEntry<int, String> item
+                          in const <int, String>{
+                            0: '松石绿',
+                            1: '静谧蓝',
+                            2: '罗兰紫',
+                            3: '暖金',
+                            4: '莓红',
+                            5: '青蓝',
+                            6: '石墨',
+                          }.entries)
+                        ChoicePill(
+                          label: item.value,
+                          selected: _settings.themeSeedIndex == item.key,
+                          onTap: () =>
+                              _settings.setThemeSeedIndex(item.key),
+                        ),
                     ],
                   ),
                 ),

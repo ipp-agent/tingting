@@ -22,9 +22,9 @@ void main() {
           requests.add(request.url);
           if (request.url.path == '/pbook/') {
             return _htmlResponse(
-              '<ul class="pop-books2"><li><img src="/cover.jpg">'
+              '<div class="pop-books2"><ul><li><img src="/cover.jpg">'
               '<div class="caption"><a href="/book/1">经典评书</a>'
-              '<span>书目简介</span></div></li></ul>',
+              '<span>书目简介</span></div></li></ul></div>',
             );
           }
           if (request.url.path == '/book/1') {

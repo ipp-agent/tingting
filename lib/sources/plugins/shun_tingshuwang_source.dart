@@ -67,7 +67,7 @@ class ShunTingshuwangSource extends ContentSource {
     final String? path = _categoryPaths[categoryName];
     if (path == null) throw Exception('$name 不支持分类：$categoryName');
     final int targetPage = page < 1 ? 1 : page;
-    Uri uri = Uri.parse('$_site/book/${path}index.html');
+    Uri uri = Uri.parse(_site).resolve('book/${path}index.html');
     for (int currentPage = 1; currentPage < targetPage; currentPage++) {
       final dom.Document previous = html_parser.parse(await _get(uri));
       final dom.Element? next = _nextPage(previous);

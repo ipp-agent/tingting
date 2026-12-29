@@ -277,9 +277,8 @@ void main() {
         },
       );
 
-      final List<Book> books = await biliSource(
-        fake,
-      ).catalog(category: 'search:audiobooks', page: 2);
+      final List<Book> books = await biliSource(fake)
+          .catalog(category: 'search:audiobooks', page: 2);
       expect(books, isEmpty);
       expect(fake.hasRequestTo('/x/web-interface/nav'), isFalse);
     });
@@ -512,14 +511,15 @@ void main() {
     });
 
     test('播放：带 DASH 位请求 wbi 接口，取最高码率音频并带上必要请求头', () async {
-      final FakeHttp fake =
-          FakeHttp(<String, http.Response Function(http.Request)>{
-            '/x/web-interface/nav': (http.Request request) =>
-                jsonResponse(biliNav()),
-            '/x/player/wbi/playurl': (http.Request request) => jsonResponse(
-              biliDashResponse(highUrl: 'https://cdn.bilivideo.com/high.m4s'),
-            ),
-          });
+      final FakeHttp fake = FakeHttp(
+        <String, http.Response Function(http.Request)>{
+          '/x/web-interface/nav': (http.Request request) =>
+              jsonResponse(biliNav()),
+          '/x/player/wbi/playurl': (http.Request request) => jsonResponse(
+            biliDashResponse(highUrl: 'https://cdn.bilivideo.com/high.m4s'),
+          ),
+        },
+      );
       final Playable playable = await biliSource(fake).resolve(
         Book.create(sourceId: 'bilibili', rawId: 'BV1xx411c7mD', title: 'x'),
         const Chapter(
@@ -547,13 +547,14 @@ void main() {
     });
 
     test('播放：最高码率音轨缺地址时跳过，用下一条', () async {
-      final FakeHttp fake =
-          FakeHttp(<String, http.Response Function(http.Request)>{
-            '/x/web-interface/nav': (http.Request request) =>
-                jsonResponse(biliNav()),
-            '/x/player/wbi/playurl': (http.Request request) =>
-                jsonResponse(biliDashResponse(highUrl: null)),
-          });
+      final FakeHttp fake = FakeHttp(
+        <String, http.Response Function(http.Request)>{
+          '/x/web-interface/nav': (http.Request request) =>
+              jsonResponse(biliNav()),
+          '/x/player/wbi/playurl': (http.Request request) =>
+              jsonResponse(biliDashResponse(highUrl: null)),
+        },
+      );
       final Playable playable = await biliSource(fake).resolve(
         Book.create(sourceId: 'bilibili', rawId: 'BV1xx411c7mD', title: 'x'),
         const Chapter(
@@ -625,9 +626,8 @@ void main() {
           ),
         ],
       );
-      final Playable playable = await biliSource(
-        fake,
-      ).resolve(book, book.chapters[1]);
+      final Playable playable = await biliSource(fake)
+          .resolve(book, book.chapters[1]);
       final http.Request view = fake.requestTo('/x/web-interface/view');
       expect(view.url.queryParameters['bvid'], 'BV1xx411c7mD');
       final http.Request playurl = fake.requestTo('/x/player/wbi/playurl');
@@ -637,14 +637,15 @@ void main() {
     });
 
     test('播放：nav 没有 wbi_img 时退回不带签名的接口', () async {
-      final FakeHttp fake =
-          FakeHttp(<String, http.Response Function(http.Request)>{
-            '/x/web-interface/nav': (http.Request request) =>
-                jsonResponse(biliNav(withWbi: false)),
-            '/x/player/playurl': (http.Request request) => jsonResponse(
-              biliDashResponse(highUrl: 'https://cdn.bilivideo.com/plain.m4s'),
-            ),
-          });
+      final FakeHttp fake = FakeHttp(
+        <String, http.Response Function(http.Request)>{
+          '/x/web-interface/nav': (http.Request request) =>
+              jsonResponse(biliNav(withWbi: false)),
+          '/x/player/playurl': (http.Request request) => jsonResponse(
+            biliDashResponse(highUrl: 'https://cdn.bilivideo.com/plain.m4s'),
+          ),
+        },
+      );
       final Playable playable = await biliSource(fake).resolve(
         Book.create(sourceId: 'bilibili', rawId: 'BV1xx411c7mD', title: 'x'),
         const Chapter(
@@ -887,9 +888,9 @@ void main() {
     test('分类接口 ret 非 200 时给出业务码和原因', () async {
       final FakeHttp fake = FakeHttp(
         <String, http.Response Function(http.Request)>{
-          '/revision/category/queryCategoryPageAlbums':
-              (http.Request request) =>
-                  jsonResponse(<String, dynamic>{'ret': 500, 'msg': '目录维护中'}),
+          '/revision/category/queryCategoryPageAlbums': (
+            http.Request request,
+          ) => jsonResponse(<String, dynamic>{'ret': 500, 'msg': '目录维护中'}),
         },
       );
 
@@ -1000,15 +1001,16 @@ void main() {
     });
 
     test('64K 缺失时退回 32K / 原始地址', () async {
-      final FakeHttp fake =
-          FakeHttp(<String, http.Response Function(http.Request)>{
-            '/tracks/': (http.Request request) => jsonResponse(
-              xmFreeTrack(
-                path64: null,
-                path32: 'https://aod.cos.tx.xmcdn.com/free/32k.m4a',
-              ),
+      final FakeHttp fake = FakeHttp(
+        <String, http.Response Function(http.Request)>{
+          '/tracks/': (http.Request request) => jsonResponse(
+            xmFreeTrack(
+              path64: null,
+              path32: 'https://aod.cos.tx.xmcdn.com/free/32k.m4a',
             ),
-          });
+          ),
+        },
+      );
       final Playable playable = await xmSource(fake).resolve(
         Book.create(sourceId: 'ximalaya', rawId: '57161773', title: 'x'),
         const Chapter(id: '503082462', title: '第1集'),

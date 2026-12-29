@@ -10,8 +10,9 @@ import 'sync_payload.dart';
 typedef SyncRevisionLoader = FutureOr<int> Function();
 typedef SyncRevisionSaver = FutureOr<void> Function(int revision);
 typedef PlaybackSettingsExporter = FutureOr<Map<String, dynamic>?> Function();
-typedef PlaybackSettingsApplier =
-    FutureOr<void> Function(Map<String, dynamic> settings);
+typedef PlaybackSettingsApplier = FutureOr<void> Function(
+  Map<String, dynamic> settings,
+);
 
 /// 把各本地 Store 的记录级快照接入 WebDAV 同步流程。
 class AppSyncCoordinator extends ChangeNotifier {

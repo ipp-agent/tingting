@@ -11,8 +11,9 @@ import 'custom_source_store.dart';
 import 'library_store.dart';
 import 'sync_payload.dart';
 
-typedef CloudSyncServiceFactory =
-    CloudSyncService Function(CloudSyncSettings settings);
+typedef CloudSyncServiceFactory = CloudSyncService Function(
+  CloudSyncSettings settings,
+);
 
 /// 保存同步配置并管理当前 WebDAV 会话。
 class CloudSyncManager extends ChangeNotifier {

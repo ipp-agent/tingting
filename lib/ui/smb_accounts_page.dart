@@ -49,9 +49,8 @@ class _SmbAccountsPageState extends State<SmbAccountsPage> {
     if (result == null || !mounted) return;
     final String? error = await widget.store.save(result);
     if (!mounted) return;
-    ScaffoldMessenger.of(
-      context,
-    ).showSnackBar(SnackBar(content: Text(error ?? 'SMB 账号已保存')));
+    ScaffoldMessenger.of(context)
+        .showSnackBar(SnackBar(content: Text(error ?? 'SMB 账号已保存')));
   }
 
   Future<void> _delete(SmbAccount account) async {
@@ -79,9 +78,8 @@ class _SmbAccountsPageState extends State<SmbAccountsPage> {
     try {
       await widget.connectionTester(account);
       if (!mounted) return;
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(SnackBar(content: Text('「${account.name}」连接成功')));
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text('「${account.name}」连接成功')));
     } catch (error) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(

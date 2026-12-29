@@ -4,8 +4,9 @@ import '../services/storage_account_store.dart';
 import 'source.dart';
 import 'webdav_source.dart';
 
-typedef WebDavHttpClientFactory =
-    AppHttpClient Function(StorageAccount account);
+typedef WebDavHttpClientFactory = AppHttpClient Function(
+  StorageAccount account,
+);
 
 /// 将多个互相隔离的 WebDAV 账号聚合为一个内容源。
 class MultiWebDavSource extends ContentSource {

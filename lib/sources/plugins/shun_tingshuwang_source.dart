@@ -54,9 +54,8 @@ class ShunTingshuwangSource extends ContentSource {
   Future<List<Book>> search(String keyword, {int page = 1}) async {
     final String query = keyword.trim();
     if (query.isEmpty || page > 1) return <Book>[];
-    final Uri uri = Uri.parse(
-      _site,
-    ).resolve('so/${Uri.encodeComponent(query)}/');
+    final Uri uri = Uri.parse(_site)
+        .resolve('so/${Uri.encodeComponent(query)}/');
     return _parseBooks(html_parser.parse(await _get(uri)), uri);
   }
 
@@ -200,9 +199,8 @@ class ShunTingshuwangSource extends ContentSource {
   }
 
   static int _chapterNumber(Chapter chapter) {
-    final Match? match = RegExp(
-      r'/(\d+)\.html(?:$|[?#])',
-    ).firstMatch(chapter.url ?? '');
+    final Match? match = RegExp(r'/(\d+)\.html(?:$|[?#])')
+        .firstMatch(chapter.url ?? '');
     return int.tryParse(match?.group(1) ?? '') ?? 0;
   }
 }

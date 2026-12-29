@@ -66,9 +66,8 @@ class ShunTingZhongguoSource extends ContentSource {
 
   @override
   Future<Book?> importLink(String input) async {
-    final Match? match = RegExp(
-      r'https?://m\.i275\.com/book/(\d+)\.html',
-    ).firstMatch(input);
+    final Match? match = RegExp(r'https?://m\.i275\.com/book/(\d+)\.html')
+        .firstMatch(input);
     if (match == null) return null;
     final String bookId = match.group(1)!;
     return Book.create(
@@ -196,9 +195,8 @@ class ShunTingZhongguoSource extends ContentSource {
     for (final dom.Element anchor in document.querySelectorAll(selector)) {
       final String href = anchor.attributes['href'] ?? '';
       final Uri bookUri = page.resolve(href);
-      final Match? match = RegExp(
-        r'/book/(\d+)\.html',
-      ).firstMatch(bookUri.path);
+      final Match? match = RegExp(r'/book/(\d+)\.html')
+          .firstMatch(bookUri.path);
       final String title = searchResults
           ? anchor.querySelector('h3')?.text.trim() ?? ''
           : anchor.querySelector('.p-2 > div')?.text.trim() ?? '';

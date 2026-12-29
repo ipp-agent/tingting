@@ -27,9 +27,8 @@ class SourcesPage extends StatelessWidget {
       final Book? book = await app.importLink(input);
       if (!context.mounted) return;
       if (book == null) {
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(const SnackBar(content: Text('没有数据源能识别这个链接')));
+        ScaffoldMessenger.of(context)
+            .showSnackBar(const SnackBar(content: Text('没有数据源能识别这个链接')));
         return;
       }
       final Book detailed = await app.openBook(book);
@@ -42,9 +41,8 @@ class SourcesPage extends StatelessWidget {
       );
     } catch (error) {
       if (!context.mounted) return;
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(SnackBar(content: Text('导入失败：$error')));
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text('导入失败：$error')));
     }
   }
 
@@ -339,10 +337,8 @@ class SourceGlyph extends StatelessWidget {
       ),
       child: Text(
         name.characters.first,
-        style: Theme.of(context).textTheme.titleLarge!.copyWith(
-          color: foreground,
-          fontWeight: FontWeight.w600,
-        ),
+        style: Theme.of(context).textTheme.titleLarge!
+            .copyWith(color: foreground, fontWeight: FontWeight.w600),
       ),
     );
   }

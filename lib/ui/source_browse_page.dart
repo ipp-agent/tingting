@@ -134,9 +134,8 @@ class _SourceBrowsePageState extends State<SourceBrowsePage> {
       _error = null;
     });
     try {
-      final SourceQueryResult result = await AppScope.of(
-        context,
-      ).catalog(sourceId: source.id, category: _category);
+      final SourceQueryResult result = await AppScope.of(context)
+          .catalog(sourceId: source.id, category: _category);
       if (!mounted) return;
       setState(() {
         _books = result.books;
@@ -178,9 +177,8 @@ class _SourceBrowsePageState extends State<SourceBrowsePage> {
       await app.play(detailed, detailed.chapters.first);
     } catch (error) {
       if (!mounted) return;
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(SnackBar(content: Text('播放失败：$error')));
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text('播放失败：$error')));
     }
   }
 
@@ -191,17 +189,15 @@ class _SourceBrowsePageState extends State<SourceBrowsePage> {
       final Book? book = await AppScope.of(context).importLink(input);
       if (!mounted) return;
       if (book == null) {
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(const SnackBar(content: Text('没有数据源能识别这个链接')));
+        ScaffoldMessenger.of(context)
+            .showSnackBar(const SnackBar(content: Text('没有数据源能识别这个链接')));
         return;
       }
       await _openBook(book);
     } catch (error) {
       if (!mounted) return;
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(SnackBar(content: Text('导入失败：$error')));
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text('导入失败：$error')));
     }
   }
 

@@ -173,9 +173,8 @@ class _LoginPageState extends State<LoginPage> {
       headers[headerName] = sign;
     }
     if (!mounted) return;
-    Navigator.of(
-      context,
-    ).pop(LoginResult(cookies: cookieHeader, headers: headers));
+    Navigator.of(context)
+        .pop(LoginResult(cookies: cookieHeader, headers: headers));
   }
 
   @override

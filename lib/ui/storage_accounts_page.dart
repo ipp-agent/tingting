@@ -31,9 +31,8 @@ class _StorageAccountsPageState extends State<StorageAccountsPage> {
     if (result == null || !mounted) return;
     final String? error = await widget.store.save(result);
     if (!mounted) return;
-    ScaffoldMessenger.of(
-      context,
-    ).showSnackBar(SnackBar(content: Text(error ?? '账号已保存')));
+    ScaffoldMessenger.of(context)
+        .showSnackBar(SnackBar(content: Text(error ?? '账号已保存')));
   }
 
   Future<void> _delete(StorageAccount account) async {
@@ -61,14 +60,12 @@ class _StorageAccountsPageState extends State<StorageAccountsPage> {
     try {
       await widget.connectionTester(account);
       if (!mounted) return;
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(SnackBar(content: Text('「${account.name}」连接成功')));
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text('「${account.name}」连接成功')));
     } catch (error) {
       if (!mounted) return;
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(SnackBar(content: Text('连接失败：${_errorText(error)}')));
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text('连接失败：${_errorText(error)}')));
     }
   }
 

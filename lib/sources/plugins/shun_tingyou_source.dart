@@ -108,9 +108,8 @@ class ShunTingyouSource extends ContentSource {
 
   @override
   Future<Playable> resolve(Book book, Chapter chapter) async {
-    final Match? match = RegExp(
-      r'/album/(\d+)#(\d+)$',
-    ).firstMatch(chapter.url ?? '');
+    final Match? match = RegExp(r'/album/(\d+)#(\d+)$')
+        .firstMatch(chapter.url ?? '');
     if (match == null) throw Exception('$name 章节地址无效，请刷新章节列表');
     final Map<String, dynamic> json = await _request(
       'play',

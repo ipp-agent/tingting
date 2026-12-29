@@ -371,9 +371,9 @@ class _EbookReaderPageState extends State<EbookReaderPage> {
                               margin: const EdgeInsets.symmetric(vertical: 2),
                               decoration: BoxDecoration(
                                 color: current
-                                    ? Theme.of(
-                                        context,
-                                      ).colorScheme.primaryContainer
+                                    ? Theme.of(context)
+                                          .colorScheme
+                                          .primaryContainer
                                     : null,
                                 borderRadius: BorderRadius.circular(8),
                               ),
@@ -396,9 +396,9 @@ class _EbookReaderPageState extends State<EbookReaderPage> {
                                       fontSize: _fontSize,
                                       height: 1.65,
                                       color: current
-                                          ? Theme.of(
-                                              context,
-                                            ).colorScheme.onPrimaryContainer
+                                          ? Theme.of(context)
+                                                .colorScheme
+                                                .onPrimaryContainer
                                           : null,
                                     ),
                                   ),

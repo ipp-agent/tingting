@@ -272,9 +272,8 @@ class CctvSource extends ContentSource {
   /// 取流接口返回 `var html5VideoData = '{...}';getHtml5VideoData(...)`，
   /// 也可能直接是 JSON，两种都接受。
   static Map<String, dynamic> _payload(String text) {
-    final Match? match = RegExp(
-      r"html5VideoData\s*=\s*'([\s\S]*?)';",
-    ).firstMatch(text);
+    final Match? match = RegExp(r"html5VideoData\s*=\s*'([\s\S]*?)';")
+        .firstMatch(text);
     final String raw = (match?.group(1) ?? text)
         .replaceAll('\uFEFF', '')
         .trim();

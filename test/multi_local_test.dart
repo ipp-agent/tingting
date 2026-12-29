@@ -15,9 +15,8 @@ void main() {
     );
     addTearDown(() => root.delete(recursive: true));
     for (final String account in <String>['one', 'two']) {
-      final Directory book = await Directory(
-        '${root.path}/$account/同名书',
-      ).create(recursive: true);
+      final Directory book = await Directory('${root.path}/$account/同名书')
+          .create(recursive: true);
       await File('${book.path}/第２集.mp3').writeAsBytes(<int>[2]);
       await File('${book.path}/第１０集.mp3').writeAsBytes(<int>[10]);
       await File('${book.path}/cover.jpg').writeAsBytes(<int>[1]);

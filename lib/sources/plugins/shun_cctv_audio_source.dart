@@ -232,9 +232,8 @@ class ShunCctvAudioSource extends ContentSource {
 
   @override
   Future<Playable> resolve(Book book, Chapter chapter) async {
-    final Match? match = RegExp(
-      r'[?&]guid=([0-9a-fA-F]+)',
-    ).firstMatch(chapter.url ?? '');
+    final Match? match = RegExp(r'[?&]guid=([0-9a-fA-F]+)')
+        .firstMatch(chapter.url ?? '');
     if (match == null) throw Exception('无法识别央视听音节目地址');
     final Map<String, dynamic> json = await _http.getJson(
       Uri.parse(

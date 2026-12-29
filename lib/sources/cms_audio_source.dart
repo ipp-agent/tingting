@@ -259,9 +259,8 @@ abstract class CmsAudioSource extends ContentSource {
     final Uri? uri = Uri.tryParse(value);
     if (uri == null || uri.host != Uri.parse(site).host) return null;
     // 只认书籍页：/<本站分类>/<书号>.html
-    final Match? match = RegExp(
-      r'^/([a-z]+)/(\d+)\.html$',
-    ).firstMatch(uri.path);
+    final Match? match = RegExp(r'^/([a-z]+)/(\d+)\.html$')
+        .firstMatch(uri.path);
     if (match == null) return null;
     final String slug = '${match.group(1)}/';
     if (!categoryPaths.values.contains(slug)) return null;

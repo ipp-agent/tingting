@@ -64,17 +64,15 @@ class SourceCatalogPage extends StatelessWidget {
       if (!context.mounted) return;
       final SourceRule? rule = SourceRule.tryParse(body);
       if (rule == null) {
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(const SnackBar(content: Text('拉取成功，但内容不是合法的书源规则')));
+        ScaffoldMessenger.of(context)
+            .showSnackBar(const SnackBar(content: Text('拉取成功，但内容不是合法的书源规则')));
         return;
       }
       await showSourceEditor(context, initial: body);
     } catch (error) {
       if (!context.mounted) return;
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(SnackBar(content: Text('拉取失败：$error')));
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text('拉取失败：$error')));
     }
   }
 

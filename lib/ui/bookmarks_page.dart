@@ -80,9 +80,8 @@ class BookmarksPage extends StatelessWidget {
       }
       if (target == null || !context.mounted) {
         if (context.mounted) {
-          ScaffoldMessenger.of(
-            context,
-          ).showSnackBar(const SnackBar(content: Text('找不到书签对应章节')));
+          ScaffoldMessenger.of(context)
+              .showSnackBar(const SnackBar(content: Text('找不到书签对应章节')));
         }
         return;
       }
@@ -90,9 +89,8 @@ class BookmarksPage extends StatelessWidget {
       if (external == null) await app.player.seek(bookmark.position);
       if (!context.mounted) return;
       if (external != null) {
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(const SnackBar(content: Text('这个章节需要到来源页面播放')));
+        ScaffoldMessenger.of(context)
+            .showSnackBar(const SnackBar(content: Text('这个章节需要到来源页面播放')));
         return;
       }
       await Navigator.push(
@@ -103,9 +101,8 @@ class BookmarksPage extends StatelessWidget {
       );
     } catch (error) {
       if (!context.mounted) return;
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(SnackBar(content: Text('书签播放失败：$error')));
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text('书签播放失败：$error')));
     }
   }
 

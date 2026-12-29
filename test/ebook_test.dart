@@ -402,10 +402,8 @@ Uint8List _epubZip() {
 <navPoint id="n1"><navLabel><text>序章</text></navLabel><content src="c1.xhtml"/></navPoint>
 <navPoint id="n2"><navLabel><text>第二章</text></navLabel><content src="c2.xhtml#start"/></navPoint>
 </navMap></ncx>''',
-    'OEBPS/c1.xhtml':
-        '''<html xmlns="http://www.w3.org/1999/xhtml"><head><title>第一章</title><style>p { color: red; }</style></head><body><h1>第一章</h1><p>第一行</p><p>第二行&nbsp;结束</p><script>脚本</script></body></html>''',
-    'OEBPS/c2.xhtml':
-        '''<html xmlns="http://www.w3.org/1999/xhtml"><body><h1 id="start">第二章</h1><div>后文</div></body></html>''',
+    'OEBPS/c1.xhtml': '''<html xmlns="http://www.w3.org/1999/xhtml"><head><title>第一章</title><style>p { color: red; }</style></head><body><h1>第一章</h1><p>第一行</p><p>第二行&nbsp;结束</p><script>脚本</script></body></html>''',
+    'OEBPS/c2.xhtml': '''<html xmlns="http://www.w3.org/1999/xhtml"><body><h1 id="start">第二章</h1><div>后文</div></body></html>''',
   };
   files.forEach((String path, String source) {
     final Uint8List bytes = Uint8List.fromList(utf8.encode(source));

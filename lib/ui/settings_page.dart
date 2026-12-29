@@ -138,14 +138,14 @@ class _SettingsPageState extends State<SettingsPage> {
                     children: <Widget>[
                       for (final MapEntry<int, String> item
                           in const <int, String>{
-                            0: '松石绿',
-                            1: '静谧蓝',
-                            2: '罗兰紫',
-                            3: '暖金',
-                            4: '莓红',
-                            5: '青蓝',
-                            6: '石墨',
-                          }.entries)
+                        0: '松石绿',
+                        1: '静谧蓝',
+                        2: '罗兰紫',
+                        3: '暖金',
+                        4: '莓红',
+                        5: '青蓝',
+                        6: '石墨',
+                      }.entries)
                         ChoicePill(
                           label: item.value,
                           selected: _settings.themeSeedIndex == item.key,
@@ -469,7 +469,11 @@ class _NotificationTileState extends State<_NotificationTile> {
     final bool ok = await NotificationPermission.showTest();
     if (!mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text(ok ? '已发送测试通知，看看通知栏有没有' : '发送失败：通知权限或渠道被系统关闭')),
+      SnackBar(
+        content: Text(
+          ok ? '已发送测试通知：通知栏展开后应能看到上一首 / 暂停 / 下一首三个按钮' : '发送失败：通知权限或渠道被系统关闭',
+        ),
+      ),
     );
   }
 
@@ -491,9 +495,8 @@ class _NotificationTileState extends State<_NotificationTile> {
         width: 38,
         height: 38,
         decoration: BoxDecoration(
-          color: enabled
-              ? scheme.primaryContainer
-              : AppTheme.containerOf(scheme),
+          color:
+              enabled ? scheme.primaryContainer : AppTheme.containerOf(scheme),
           borderRadius: BorderRadius.circular(AppTheme.rSm),
         ),
         child: Icon(
@@ -601,8 +604,8 @@ class _CacheSettings extends StatelessWidget {
         final String limit = limitMb == 0
             ? '不限制'
             : limitMb % 1024 == 0
-            ? '${limitMb ~/ 1024} GB'
-            : '$limitMb MB';
+                ? '${limitMb ~/ 1024} GB'
+                : '$limitMb MB';
         return Column(
           children: <Widget>[
             SwitchListTile(

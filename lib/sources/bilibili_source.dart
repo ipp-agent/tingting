@@ -14,7 +14,7 @@ import 'source.dart';
 /// 付费课程才需要自己的账号，缺登录态时抛 [LoginRequiredException]。
 class BilibiliSource extends ContentSource {
   BilibiliSource({AppHttpClient? httpClient, this.sourceId = 'bilibili'})
-    : _http = httpClient ?? AppHttpClient();
+      : _http = httpClient ?? AppHttpClient();
 
   final AppHttpClient _http;
   final String sourceId;
@@ -169,19 +169,19 @@ class BilibiliSource extends ContentSource {
   SourceLogin get _login => _context.loginFor(id);
 
   Map<String, String> get _headers => <String, String>{
-    'Referer': _referer,
-    'Origin': _origin,
-    if (_login.cookies.isNotEmpty) 'Cookie': _login.cookies,
-    ..._login.headers,
-  };
+        'Referer': _referer,
+        'Origin': _origin,
+        if (_login.cookies.isNotEmpty) 'Cookie': _login.cookies,
+        ..._login.headers,
+      };
 
   /// 播放地址走的是 `*.bilivideo.com` CDN，缺 Referer / UA 会直接 403。
   Map<String, String> get _playbackHeaders => <String, String>{
-    'Referer': _referer,
-    'Origin': _origin,
-    'User-Agent': AppHttpClient.userAgent,
-    if (_login.cookies.isNotEmpty) 'Cookie': _login.cookies,
-  };
+        'Referer': _referer,
+        'Origin': _origin,
+        'User-Agent': AppHttpClient.userAgent,
+        if (_login.cookies.isNotEmpty) 'Cookie': _login.cookies,
+      };
 
   String get _loginHint => '哔哩哔哩登录状态已失效，请在应用内重新登录 B 站账号';
 
@@ -386,9 +386,8 @@ class BilibiliSource extends ContentSource {
       if (fid == null) continue;
       final bool isSeason = '${raw['type'] ?? ''}' == '21';
       final dynamic upper = raw['upper'];
-      final String upperMid = upper is Map
-          ? '${upper['mid'] ?? mid}'
-          : '${raw['mid'] ?? mid}';
+      final String upperMid =
+          upper is Map ? '${upper['mid'] ?? mid}' : '${raw['mid'] ?? mid}';
       books.add(
         Book.create(
           sourceId: id,
@@ -438,9 +437,8 @@ class BilibiliSource extends ContentSource {
       },
     ).toList();
     final dynamic owner = data['owner'];
-    final String author = owner is Map
-        ? '${owner['name'] ?? book.author}'
-        : book.author;
+    final String author =
+        owner is Map ? '${owner['name'] ?? book.author}' : book.author;
     return book.copyWith(
       title: '${data['title'] ?? book.title}',
       author: author,
@@ -451,6 +449,9 @@ class BilibiliSource extends ContentSource {
   }
 
   /// 收藏夹内容。`data` 为 null 说明当前账号读不到（未登录 / 已删除）。
+  ///
+  /// 注意：`fav/resource/list` 的 medias 只带 `bvid` 不带 `cid`，
+  /// 所以这里只把 bvid 存进章节，cid 在 resolve 时再补取。
   Future<Book> _folderDetail(Book book) async {
     final String mediaId = book.rawId.substring(4);
     final Map<String, dynamic> data = await _api(
@@ -484,6 +485,7 @@ class BilibiliSource extends ContentSource {
             title: TextUtils.stripHtml('${item['title'] ?? ''}'),
             extra: <String, dynamic>{
               'bvid': bvid,
+              // 收藏夹接口不返回 cid；类型 2 是普通视频，先存空再在 resolve 补取。
               'cid': '${item['cid'] ?? ''}',
             },
           );
@@ -537,7 +539,10 @@ class BilibiliSource extends ContentSource {
         '${chapter.extra['bvid'] ?? book.extra['bvid'] ?? book.rawId}';
     if (bvid.isEmpty) throw Exception('这一集缺少视频 ID（bvid），请重新打开这本书');
     String cid = '${chapter.extra['cid'] ?? ''}';
-    if (cid.isEmpty) cid = await _firstCid(bvid);
+    if (cid.isEmpty) {
+      // 收藏夹 / 合集章节只带 bvid；按分 P 序号取 cid，比 _firstCid 更准。
+      cid = await _cidForChapter(bvid, book, chapter);
+    }
     if (cid.isEmpty) throw Exception('拿不到视频 $bvid 的分P信息（cid），无法播放');
     final Map<String, String> params = <String, String>{
       'bvid': bvid,
@@ -638,12 +643,24 @@ class BilibiliSource extends ContentSource {
     return '';
   }
 
-  Future<String> _firstCid(String bvid) async {
+  /// 按章节在书里的位置取对应分 P 的 cid；位置取不到时回退到第一个分 P。
+  Future<String> _cidForChapter(
+    String bvid,
+    Book book,
+    Chapter chapter,
+  ) async {
     final Map<String, dynamic> data = await _api(
       Uri.https('api.bilibili.com', '/x/web-interface/view', {'bvid': bvid}),
     );
     final List<dynamic> pages = data['pages'] as List<dynamic>? ?? <dynamic>[];
-    if (pages.isEmpty || pages.first is! Map) return '';
+    if (pages.isEmpty) return '';
+    final int index = book.chapters.indexWhere(
+      (Chapter item) => item.id == chapter.id,
+    );
+    if (index > 0 && index < pages.length && pages[index] is Map) {
+      final String cid = '${(pages[index] as Map)['cid'] ?? ''}';
+      if (cid.isNotEmpty) return cid;
+    }
     return '${(pages.first as Map)['cid'] ?? ''}';
   }
 

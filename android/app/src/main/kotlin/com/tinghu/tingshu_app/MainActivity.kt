@@ -37,6 +37,13 @@ class MainActivity : AudioServiceActivity() {
     private var sharedFileChannel: MethodChannel? = null
     private var pendingSharedFile: String? = null
 
+    companion object {
+        // 测试通知按钮的广播 action：点按钮仅模拟媒体按键，验证通知交互样式。
+        private const val ACTION_TEST_PREVIOUS = "com.tinghu.tingshu_app.TEST_PREVIOUS"
+        private const val ACTION_TEST_PLAY_PAUSE = "com.tinghu.tingshu_app.TEST_PLAY_PAUSE"
+        private const val ACTION_TEST_NEXT = "com.tinghu.tingshu_app.TEST_NEXT"
+    }
+
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, channelName)
@@ -100,6 +107,42 @@ class MainActivity : AudioServiceActivity() {
         } else {
             sharedFileChannel?.invokeMethod("sharedFile", shared)
         }
+    }
+
+    /** 接收测试通知的媒体按钮广播。 */
+    private val testActionReceiver = object : android.content.BroadcastReceiver() {
+        override fun onReceive(context: Context, intent: Intent) {
+            when (intent.action) {
+                ACTION_TEST_PREVIOUS, ACTION_TEST_PLAY_PAUSE, ACTION_TEST_NEXT -> {
+                    androidx.core.app.NotificationManagerCompat.from(context)
+                        .cancel(TEST_NOTIFICATION_ID)
+                }
+            }
+        }
+    }
+
+    override fun onStart() {
+        super.onStart()
+        val filter = android.content.IntentFilter().apply {
+            addAction(ACTION_TEST_PREVIOUS)
+            addAction(ACTION_TEST_PLAY_PAUSE)
+            addAction(ACTION_TEST_NEXT)
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            registerReceiver(testActionReceiver, filter, RECEIVER_NOT_EXPORTED)
+        } else {
+            registerReceiver(testActionReceiver, filter)
+        }
+    }
+
+    override fun onStop() {
+        super.onStop()
+        runCatching { unregisterReceiver(testActionReceiver) }
+    }
+
+    override fun onDestroy() {
+        runCatching { unregisterReceiver(testActionReceiver) }
+        super.onDestroy()
     }
 
     private fun extractSharedFile(source: Intent?): String? {
@@ -225,11 +268,36 @@ class MainActivity : AudioServiceActivity() {
         } else {
             Notification.Builder(this)
         }
+        // 带上一首 / 暂停 / 下一首控制按钮的测试通知，验证通知栏交互样式。
+        // 测试态没有真实音源：点任意按钮只关掉通知；真实播放时同样式由
+        // just_audio_background 接管，三个按钮会真正控制播放。
+        val flags = android.app.PendingIntent.FLAG_IMMUTABLE
+        fun testAction(action: String, requestCode: Int) =
+            android.app.PendingIntent.getBroadcast(
+                this,
+                requestCode,
+                android.content.Intent(action).setPackage(packageName),
+                flags,
+            )
         val notification = builder
-            .setContentTitle("拾音听书")
+            .setContentTitle("拾音听书 · 测试")
             .setContentText("通知正常，播放时会在这里显示控制卡片")
             .setSmallIcon(applicationInfo.icon)
             .setAutoCancel(true)
+            .addAction(0, "上一首", testAction(ACTION_TEST_PREVIOUS, 1))
+            .addAction(
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                    android.R.drawable.ic_media_pause
+                } else {
+                    0
+                },
+                "暂停",
+                testAction(ACTION_TEST_PLAY_PAUSE, 2),
+            )
+            .addAction(0, "下一首", testAction(ACTION_TEST_NEXT, 3))
+            .setStyle(
+                Notification.MediaStyle().setShowActionsInCompactView(0, 1, 2),
+            )
             .build()
         manager.notify(TEST_NOTIFICATION_ID, notification)
         return true

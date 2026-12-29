@@ -41,12 +41,19 @@ class _LoginPageState extends State<LoginPage> {
 
   static const String _channelName = 'TingtingLogin';
 
+  /// 部分站点（如喜马拉雅）会根据 UA + 窗口宽度把移动浏览器强制跳转到
+  /// 系统浏览器/App；登录 WebView 伪装成桌面 Chrome，保持在应用内完成登录。
+  static const String _desktopUserAgent =
+      'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 '
+      '(KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36';
+
   @override
   void initState() {
     super.initState();
     _controller = WebViewController()
       ..setJavaScriptMode(JavaScriptMode.unrestricted)
       ..setBackgroundColor(Colors.white)
+      ..setUserAgent(_desktopUserAgent)
       ..setNavigationDelegate(
         NavigationDelegate(
           onPageFinished: (String url) {
@@ -85,8 +92,7 @@ class _LoginPageState extends State<LoginPage> {
     final String header = widget.signatureHeader;
     if (header.isEmpty) return;
     final String channel = _channelName;
-    final String script =
-        '''
+    final String script = '''
 (function () {
   if (window.__tingtingHooked) return;
   window.__tingtingHooked = true;
@@ -127,9 +133,8 @@ class _LoginPageState extends State<LoginPage> {
     if (_finishing || !mounted) return;
     try {
       final List<WebViewCookie> cookies = await _cookies();
-      final Set<String> names = cookies
-          .map((WebViewCookie cookie) => cookie.name)
-          .toSet();
+      final Set<String> names =
+          cookies.map((WebViewCookie cookie) => cookie.name).toSet();
       if (widget.cookieKeys.any(names.contains)) {
         await _finish();
         return;

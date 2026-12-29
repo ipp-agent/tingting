@@ -514,6 +514,30 @@ class AppController extends ChangeNotifier {
     }
   }
 
+  /// 通知栏/耳机按键切上一集；当前已是第一集时原地不动。
+  Future<bool> skipToPreviousChapter() => _skipChapter(-1, label: '已是第一集');
+
+  /// 通知栏/耳机按键切下一集；当前已是最后一集时原地不动。
+  Future<bool> skipToNextChapter() => _skipChapter(1, label: '已是最后一集');
+
+  Future<bool> _skipChapter(int delta, {required String label}) async {
+    final Book? book = player.book;
+    final Chapter? chapter = player.chapter;
+    if (book == null || chapter == null || book.chapters.isEmpty) {
+      return false;
+    }
+    final int current = book.chapters.indexWhere(
+      (Chapter item) => item.id == chapter.id,
+    );
+    final int target = current + delta;
+    if (current < 0 || target < 0 || target >= book.chapters.length) {
+      player.reportError(label);
+      return false;
+    }
+    await _playNext(book, book.chapters[target]);
+    return true;
+  }
+
   List<ContentSource> _targetSources(String? sourceId) {
     if (sourceId != null && sourceId.isNotEmpty) {
       final ContentSource? source = registry.get(sourceId);
@@ -720,11 +744,10 @@ class AppController extends ChangeNotifier {
     if (requestId != _playRequestId) return null;
     final StreamingContentSource? streamingSource =
         cachedPath == null && source is StreamingContentSource
-        ? source as StreamingContentSource
-        : null;
+            ? source as StreamingContentSource
+            : null;
     final LibraryEntry? existing = library.entryFor(book.id);
-    final Duration startAt =
-        !restart &&
+    final Duration startAt = !restart &&
             existing != null &&
             existing.chapterId == chapter.id &&
             existing.position < (chapter.duration ?? Duration.zero)
@@ -746,7 +769,7 @@ class AppController extends ChangeNotifier {
       audioSourceBuilder: streamingSource == null
           ? null
           : (Object? tag) =>
-                streamingSource.createAudioSource(book, chapter, tag: tag),
+              streamingSource.createAudioSource(book, chapter, tag: tag),
     );
     if (!played && playable.kind == PlayableKind.external) {
       return playable.url;

@@ -59,8 +59,9 @@ class AppTheme {
       ),
     );
 
-    final TextTheme textTheme = _textTheme(scheme)
-        .apply(fontFamily: fontFamily);
+    final TextTheme textTheme = _textTheme(
+      scheme,
+    ).apply(fontFamily: fontFamily);
     final Color containerLow = containerLowOf(scheme);
     final Color container = containerOf(scheme);
     final Color containerHigh = containerHighOf(scheme);

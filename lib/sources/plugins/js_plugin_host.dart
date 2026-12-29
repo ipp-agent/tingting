@@ -2,20 +2,12 @@ import 'dart:convert';
 
 import 'package:crypto/crypto.dart';
 
-typedef PluginPrefGetter = Future<String?> Function(
-  String sourceId,
-  String key,
-);
-typedef PluginPrefSetter = Future<void> Function(
-  String sourceId,
-  String key,
-  String? value,
-);
-typedef PluginLogWriter = Future<void> Function(
-  String sourceId,
-  String level,
-  String message,
-);
+typedef PluginPrefGetter =
+    Future<String?> Function(String sourceId, String key);
+typedef PluginPrefSetter =
+    Future<void> Function(String sourceId, String key, String? value);
+typedef PluginLogWriter =
+    Future<void> Function(String sourceId, String level, String message);
 
 /// JS 可调用的窄宿主接口，不提供文件、进程或平台通道访问。
 class JsPluginHost {

@@ -556,11 +556,13 @@ class PluginStore extends ChangeNotifier {
   Future<void> _writePackage(PluginInstallation installation) async {
     final Directory directory = _pluginDirectory(installation.id);
     await directory.create(recursive: true);
-    await File('${directory.path}/package.zip')
-        .writeAsBytes(installation.package.archiveBytes, flush: true);
+    await File(
+      '${directory.path}/package.zip',
+    ).writeAsBytes(installation.package.archiveBytes, flush: true);
     await File('${directory.path}/manifest.json').writeAsString(
-      const JsonEncoder.withIndent('  ')
-          .convert(installation.manifest.toJson()),
+      const JsonEncoder.withIndent(
+        '  ',
+      ).convert(installation.manifest.toJson()),
       flush: true,
     );
   }

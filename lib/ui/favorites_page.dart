@@ -184,8 +184,9 @@ class _FavoritesPageState extends State<FavoritesPage> {
         maxLines: 1,
         overflow: TextOverflow.ellipsis,
         textAlign: TextAlign.center,
-        style: Theme.of(context).textTheme.labelSmall!
-            .copyWith(color: scheme.onSurfaceVariant),
+        style: Theme.of(
+          context,
+        ).textTheme.labelSmall!.copyWith(color: scheme.onSurfaceVariant),
       ),
     );
   }

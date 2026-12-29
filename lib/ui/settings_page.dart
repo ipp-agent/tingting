@@ -54,8 +54,9 @@ class _SettingsPageState extends State<SettingsPage> {
   }
 
   void _toast(String message) {
-    ScaffoldMessenger.of(context)
-        .showSnackBar(SnackBar(content: Text(message)));
+    ScaffoldMessenger.of(
+      context,
+    ).showSnackBar(SnackBar(content: Text(message)));
   }
 
   Future<void> _import() async {
@@ -138,14 +139,14 @@ class _SettingsPageState extends State<SettingsPage> {
                     children: <Widget>[
                       for (final MapEntry<int, String> item
                           in const <int, String>{
-                        0: '松石绿',
-                        1: '静谧蓝',
-                        2: '罗兰紫',
-                        3: '暖金',
-                        4: '莓红',
-                        5: '青蓝',
-                        6: '石墨',
-                      }.entries)
+                            0: '松石绿',
+                            1: '静谧蓝',
+                            2: '罗兰紫',
+                            3: '暖金',
+                            4: '莓红',
+                            5: '青蓝',
+                            6: '石墨',
+                          }.entries)
                         ChoicePill(
                           label: item.value,
                           selected: _settings.themeSeedIndex == item.key,
@@ -495,8 +496,9 @@ class _NotificationTileState extends State<_NotificationTile> {
         width: 38,
         height: 38,
         decoration: BoxDecoration(
-          color:
-              enabled ? scheme.primaryContainer : AppTheme.containerOf(scheme),
+          color: enabled
+              ? scheme.primaryContainer
+              : AppTheme.containerOf(scheme),
           borderRadius: BorderRadius.circular(AppTheme.rSm),
         ),
         child: Icon(
@@ -604,8 +606,8 @@ class _CacheSettings extends StatelessWidget {
         final String limit = limitMb == 0
             ? '不限制'
             : limitMb % 1024 == 0
-                ? '${limitMb ~/ 1024} GB'
-                : '$limitMb MB';
+            ? '${limitMb ~/ 1024} GB'
+            : '$limitMb MB';
         return Column(
           children: <Widget>[
             SwitchListTile(

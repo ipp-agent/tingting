@@ -47,8 +47,9 @@ class CoverImage extends StatelessWidget {
             height: 34,
             decoration: BoxDecoration(
               shape: BoxShape.circle,
-              color: Theme.of(context).colorScheme.surface
-                  .withValues(alpha: 0.92),
+              color: Theme.of(
+                context,
+              ).colorScheme.surface.withValues(alpha: 0.92),
             ),
             child: Icon(
               Icons.play_arrow_rounded,

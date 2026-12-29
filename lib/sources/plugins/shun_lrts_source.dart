@@ -65,8 +65,9 @@ class ShunLrtsSource extends ContentSource {
         _bookId(book.sourceUrl.isEmpty ? book.rawId : book.sourceUrl) ??
         (throw Exception('$name 书籍地址无效'));
     final Map<String, dynamic> infoResponse = await _json(
-      Uri.parse('$_site/ajax/getBookInfo')
-          .replace(queryParameters: <String, String>{'id': bookId}),
+      Uri.parse(
+        '$_site/ajax/getBookInfo',
+      ).replace(queryParameters: <String, String>{'id': bookId}),
     );
     final Map<String, dynamic> info = infoResponse;
     final List<Chapter> chapters = <Chapter>[];

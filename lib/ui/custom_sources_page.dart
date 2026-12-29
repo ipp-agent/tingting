@@ -121,8 +121,9 @@ Future<void> showSourceEditor(
   );
   controller.dispose();
   if (saved == true && context.mounted) {
-    ScaffoldMessenger.of(context)
-        .showSnackBar(const SnackBar(content: Text('书源已保存，可在书源列表里看到')));
+    ScaffoldMessenger.of(
+      context,
+    ).showSnackBar(const SnackBar(content: Text('书源已保存，可在书源列表里看到')));
   }
 }
 

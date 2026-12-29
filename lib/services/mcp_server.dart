@@ -3,9 +3,8 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
-typedef McpToolHandler = Future<dynamic> Function(
-  Map<String, dynamic> arguments,
-);
+typedef McpToolHandler =
+    Future<dynamic> Function(Map<String, dynamic> arguments);
 
 class McpTool {
   const McpTool({

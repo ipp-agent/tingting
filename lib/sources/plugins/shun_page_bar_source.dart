@@ -198,8 +198,9 @@ class ShunPageBarSource extends ContentSource {
       uri,
       extraHeaders: _headers(referer: book.sourceUrl),
     );
-    final Match? match = RegExp(r'''var\s+now\s*=\s*["']([^"']+)["']''')
-        .firstMatch(html);
+    final Match? match = RegExp(
+      r'''var\s+now\s*=\s*["']([^"']+)["']''',
+    ).firstMatch(html);
     String audioUrl = '';
     if (match != null) {
       final String escaped = match.group(1)!;

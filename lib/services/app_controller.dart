@@ -744,10 +744,11 @@ class AppController extends ChangeNotifier {
     if (requestId != _playRequestId) return null;
     final StreamingContentSource? streamingSource =
         cachedPath == null && source is StreamingContentSource
-            ? source as StreamingContentSource
-            : null;
+        ? source as StreamingContentSource
+        : null;
     final LibraryEntry? existing = library.entryFor(book.id);
-    final Duration startAt = !restart &&
+    final Duration startAt =
+        !restart &&
             existing != null &&
             existing.chapterId == chapter.id &&
             existing.position < (chapter.duration ?? Duration.zero)
@@ -769,7 +770,7 @@ class AppController extends ChangeNotifier {
       audioSourceBuilder: streamingSource == null
           ? null
           : (Object? tag) =>
-              streamingSource.createAudioSource(book, chapter, tag: tag),
+                streamingSource.createAudioSource(book, chapter, tag: tag),
     );
     if (!played && playable.kind == PlayableKind.external) {
       return playable.url;

@@ -14,7 +14,7 @@ import 'source.dart';
 /// 付费课程才需要自己的账号，缺登录态时抛 [LoginRequiredException]。
 class BilibiliSource extends ContentSource {
   BilibiliSource({AppHttpClient? httpClient, this.sourceId = 'bilibili'})
-      : _http = httpClient ?? AppHttpClient();
+    : _http = httpClient ?? AppHttpClient();
 
   final AppHttpClient _http;
   final String sourceId;
@@ -169,19 +169,19 @@ class BilibiliSource extends ContentSource {
   SourceLogin get _login => _context.loginFor(id);
 
   Map<String, String> get _headers => <String, String>{
-        'Referer': _referer,
-        'Origin': _origin,
-        if (_login.cookies.isNotEmpty) 'Cookie': _login.cookies,
-        ..._login.headers,
-      };
+    'Referer': _referer,
+    'Origin': _origin,
+    if (_login.cookies.isNotEmpty) 'Cookie': _login.cookies,
+    ..._login.headers,
+  };
 
   /// 播放地址走的是 `*.bilivideo.com` CDN，缺 Referer / UA 会直接 403。
   Map<String, String> get _playbackHeaders => <String, String>{
-        'Referer': _referer,
-        'Origin': _origin,
-        'User-Agent': AppHttpClient.userAgent,
-        if (_login.cookies.isNotEmpty) 'Cookie': _login.cookies,
-      };
+    'Referer': _referer,
+    'Origin': _origin,
+    'User-Agent': AppHttpClient.userAgent,
+    if (_login.cookies.isNotEmpty) 'Cookie': _login.cookies,
+  };
 
   String get _loginHint => '哔哩哔哩登录状态已失效，请在应用内重新登录 B 站账号';
 
@@ -386,8 +386,9 @@ class BilibiliSource extends ContentSource {
       if (fid == null) continue;
       final bool isSeason = '${raw['type'] ?? ''}' == '21';
       final dynamic upper = raw['upper'];
-      final String upperMid =
-          upper is Map ? '${upper['mid'] ?? mid}' : '${raw['mid'] ?? mid}';
+      final String upperMid = upper is Map
+          ? '${upper['mid'] ?? mid}'
+          : '${raw['mid'] ?? mid}';
       books.add(
         Book.create(
           sourceId: id,
@@ -437,8 +438,9 @@ class BilibiliSource extends ContentSource {
       },
     ).toList();
     final dynamic owner = data['owner'];
-    final String author =
-        owner is Map ? '${owner['name'] ?? book.author}' : book.author;
+    final String author = owner is Map
+        ? '${owner['name'] ?? book.author}'
+        : book.author;
     return book.copyWith(
       title: '${data['title'] ?? book.title}',
       author: author,
@@ -644,11 +646,7 @@ class BilibiliSource extends ContentSource {
   }
 
   /// 按章节在书里的位置取对应分 P 的 cid；位置取不到时回退到第一个分 P。
-  Future<String> _cidForChapter(
-    String bvid,
-    Book book,
-    Chapter chapter,
-  ) async {
+  Future<String> _cidForChapter(String bvid, Book book, Chapter chapter) async {
     final Map<String, dynamic> data = await _api(
       Uri.https('api.bilibili.com', '/x/web-interface/view', {'bvid': bvid}),
     );

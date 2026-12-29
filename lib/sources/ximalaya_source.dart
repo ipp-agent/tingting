@@ -19,7 +19,7 @@ import 'ximalaya_crypto.dart';
 ///    给一句明说原因的提示，不做任何绕过。
 class XimalayaSource extends ContentSource {
   XimalayaSource({AppHttpClient? httpClient, this.sourceId = 'ximalaya'})
-      : _http = httpClient ?? AppHttpClient();
+    : _http = httpClient ?? AppHttpClient();
 
   final AppHttpClient _http;
   final String sourceId;
@@ -102,10 +102,10 @@ class XimalayaSource extends ContentSource {
   bool get _loggedIn => (_login.cookieMap['1&_token'] ?? '').isNotEmpty;
 
   Map<String, String> get _headers => <String, String>{
-        'Referer': 'https://www.ximalaya.com/',
-        if (_login.cookies.isNotEmpty) 'Cookie': _login.cookies,
-        ..._login.headers,
-      };
+    'Referer': 'https://www.ximalaya.com/',
+    if (_login.cookies.isNotEmpty) 'Cookie': _login.cookies,
+    ..._login.headers,
+  };
 
   Future<Map<String, dynamic>> _json(Uri uri) =>
       _http.getJson(uri, extraHeaders: _headers);
@@ -185,8 +185,9 @@ class XimalayaSource extends ContentSource {
     final String requested = category.trim();
     if (requested.isNotEmpty) {
       final int separator = requested.indexOf(':');
-      final String rawChannel =
-          separator < 0 ? requested : requested.substring(0, separator);
+      final String rawChannel = separator < 0
+          ? requested
+          : requested.substring(0, separator);
       if (separator >= 0) subcategory = requested.substring(separator + 1);
       channel = rawChannel;
       for (final MapEntry<String, String> entry in _channelTitles.entries) {
@@ -263,9 +264,10 @@ class XimalayaSource extends ContentSource {
       }),
     );
     _checkRet(json, action: '搜索');
-    final dynamic docs = (((json['data'] as Map<dynamic, dynamic>?)?['result']
-            as Map<dynamic, dynamic>?)?['response']
-        as Map<dynamic, dynamic>?)?['docs'];
+    final dynamic docs =
+        (((json['data'] as Map<dynamic, dynamic>?)?['result']
+                as Map<dynamic, dynamic>?)?['response']
+            as Map<dynamic, dynamic>?)?['docs'];
     if (docs is! List) return <Book>[];
     return docs
         .whereType<Map<dynamic, dynamic>>()
@@ -345,8 +347,9 @@ class XimalayaSource extends ContentSource {
         .where((Chapter chapter) => chapter.id.isNotEmpty)
         .toList();
     final dynamic anchor = data['anchorInfo'];
-    final String author =
-        anchor is Map ? '${anchor['nickname'] ?? book.author}' : book.author;
+    final String author = anchor is Map
+        ? '${anchor['nickname'] ?? book.author}'
+        : book.author;
     return book.copyWith(
       title: '${main?['albumTitle'] ?? book.title}',
       author: author,
@@ -433,7 +436,7 @@ class XimalayaSource extends ContentSource {
         message: paid
             ? '这一集是会员 / 付费内容，播放需要先登录喜马拉雅账号'
             : '播放这一集需要喜马拉雅网页签名：请在应用内登录喜马拉雅，'
-                '并在登录页里点开任意一个声音后再回来',
+                  '并在登录页里点开任意一个声音后再回来',
       );
     }
     final int timestamp = DateTime.now().millisecondsSinceEpoch;
@@ -453,7 +456,8 @@ class XimalayaSource extends ContentSource {
     if (ret == 1001 || ret == 407) {
       throw LoginRequiredException(
         id,
-        message: '喜马拉雅网页签名已失效：请在应用内重新登录，'
+        message:
+            '喜马拉雅网页签名已失效：请在应用内重新登录，'
             '并在登录页里点开任意一个声音',
       );
     }
@@ -487,13 +491,13 @@ class XimalayaSource extends ContentSource {
   }
 
   Playable _playable(String url) => Playable(
-        kind: PlayableKind.audio,
-        url: url,
-        headers: <String, String>{
-          'Referer': 'https://www.ximalaya.com/',
-          'User-Agent': AppHttpClient.userAgent,
-        },
-      );
+    kind: PlayableKind.audio,
+    url: url,
+    headers: <String, String>{
+      'Referer': 'https://www.ximalaya.com/',
+      'User-Agent': AppHttpClient.userAgent,
+    },
+  );
 
   /// 接口给的地址可能是明文，也可能是 base64url 密文。
   String _decodePlayUrl(String raw) {
@@ -527,8 +531,9 @@ class XimalayaSource extends ContentSource {
 /// 明文常量（`AES.decrypt(..., enc.Hex.parse(key), {mode: ECB, padding: Pkcs7})`）。
 /// 老版的 256 字节替换表（[decryptPlayUrl]）只适用于旧接口，新接口一律走 AES。
 String _decryptPlayUrlAes(String cipherText) {
-  final String normalized =
-      cipherText.replaceAll('-', '+').replaceAll('_', '/');
+  final String normalized = cipherText
+      .replaceAll('-', '+')
+      .replaceAll('_', '/');
   final String padded = normalized + '=' * ((4 - normalized.length % 4) % 4);
   List<int> bytes;
   try {

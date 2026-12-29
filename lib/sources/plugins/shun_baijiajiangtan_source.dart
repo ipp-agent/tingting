@@ -124,9 +124,9 @@ class ShunBaijiajiangtanSource extends ContentSource {
       rawId: guid,
       title: title.replaceAll(RegExp(r'\s+'), ' ').trim(),
       coverUrl: _text(item['image']),
-      description: _text(item['brief'])
-          .replaceAll(RegExp(r'^本期节目主要内容：'), '')
-          .trim(),
+      description: _text(
+        item['brief'],
+      ).replaceAll(RegExp(r'^本期节目主要内容：'), '').trim(),
       sourceUrl: '$_page?guid=$guid',
       category: '$year 年',
       extra: <String, dynamic>{'guid': guid, 'year': year, 'date': date},
@@ -144,8 +144,9 @@ class ShunBaijiajiangtanSource extends ContentSource {
   }
 
   static int _minutes(dynamic value) {
-    final Match? match = RegExp(r'^(\d+):(\d+):(\d+)$')
-        .firstMatch(_text(value));
+    final Match? match = RegExp(
+      r'^(\d+):(\d+):(\d+)$',
+    ).firstMatch(_text(value));
     if (match == null) return 0;
     return int.parse(match.group(1)!) * 60 + int.parse(match.group(2)!);
   }

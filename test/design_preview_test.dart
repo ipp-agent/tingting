@@ -105,8 +105,9 @@ Future<void> _pumpScreen(
         themeMode: dark ? ThemeMode.dark : ThemeMode.light,
         home: Builder(
           builder: (BuildContext context) => MediaQuery(
-            data: MediaQuery.of(context)
-                .copyWith(padding: safeArea, viewPadding: safeArea),
+            data: MediaQuery.of(
+              context,
+            ).copyWith(padding: safeArea, viewPadding: safeArea),
             child: home,
           ),
         ),

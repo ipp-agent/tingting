@@ -91,8 +91,9 @@ class ShunCctvNewsSource extends ContentSource {
     final Map<String, Book> byDay = <String, Book>{};
     for (final Map<String, dynamic> item in _list(json['list'])) {
       final String link = _string(item['PAGELINK']);
-      final Match? match = RegExp(r'/(20\d{2})/(\d{2})/(\d{2})/VIDE')
-          .firstMatch(link);
+      final Match? match = RegExp(
+        r'/(20\d{2})/(\d{2})/(\d{2})/VIDE',
+      ).firstMatch(link);
       if (match == null) continue;
       final String day = '${match.group(1)}${match.group(2)}${match.group(3)}';
       final String title = _stripHtml(_string(item['DRETITLE']));
@@ -146,8 +147,9 @@ class ShunCctvNewsSource extends ContentSource {
 
   @override
   Future<Book> detail(Book book) async {
-    final Match? match = RegExp(r'[?&]([dm])=(\d{6,8})')
-        .firstMatch(book.sourceUrl);
+    final Match? match = RegExp(
+      r'[?&]([dm])=(\d{6,8})',
+    ).firstMatch(book.sourceUrl);
     final String day = match?.group(2) ?? book.rawId;
     final bool isMonth = match?.group(1) == 'm' || day.length == 6;
     final Map<String, dynamic> json = await _json(
@@ -160,9 +162,9 @@ class ShunCctvNewsSource extends ContentSource {
       ),
       _referer,
     );
-    final List<Map<String, dynamic>> videos = _list(_path(json, 'data.list'))
-        .where(_playable)
-        .toList();
+    final List<Map<String, dynamic>> videos = _list(
+      _path(json, 'data.list'),
+    ).where(_playable).toList();
     final List<Chapter> chapters = <Chapter>[];
     String cover = _logo;
     String description = book.description;

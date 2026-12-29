@@ -84,8 +84,9 @@ class _BookDetailPageState extends State<BookDetailPage> {
       }
     } catch (error) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context)
-          .showSnackBar(SnackBar(content: Text('播放失败：$error')));
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text('播放失败：$error')));
     } finally {
       if (mounted) setState(() => _playingChapterId = null);
     }
@@ -126,8 +127,9 @@ class _BookDetailPageState extends State<BookDetailPage> {
     if (!mounted || edited == null) return;
     final Book updated = app.library.updateBookMetadata(edited);
     setState(() => _book = updated);
-    ScaffoldMessenger.of(context)
-        .showSnackBar(const SnackBar(content: Text('书籍信息已保存')));
+    ScaffoldMessenger.of(
+      context,
+    ).showSnackBar(const SnackBar(content: Text('书籍信息已保存')));
   }
 
   Future<void> _addBookmark() async {
@@ -135,8 +137,9 @@ class _BookDetailPageState extends State<BookDetailPage> {
     final Chapter? chapter = _resumeChapter;
     final LibraryEntry? entry = app.library.entryFor(_book.id);
     if (chapter == null || entry == null) {
-      ScaffoldMessenger.of(context)
-          .showSnackBar(const SnackBar(content: Text('开始收听后就能添加位置书签')));
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(const SnackBar(content: Text('开始收听后就能添加位置书签')));
       return;
     }
     final TextEditingController noteController = TextEditingController();
@@ -180,8 +183,9 @@ class _BookDetailPageState extends State<BookDetailPage> {
     noteController.dispose();
     if (!mounted || note == null) return;
     app.library.addBookmark(_book, chapter, entry.position, note: note);
-    ScaffoldMessenger.of(context)
-        .showSnackBar(const SnackBar(content: Text('书签已保存')));
+    ScaffoldMessenger.of(
+      context,
+    ).showSnackBar(const SnackBar(content: Text('书签已保存')));
   }
 
   void _locateResume() {

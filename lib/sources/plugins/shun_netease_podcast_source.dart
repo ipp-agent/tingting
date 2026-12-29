@@ -61,15 +61,13 @@ class ShunNeteasePodcastSource extends ContentSource {
   Future<List<Book>> search(String keyword, {int page = 1}) async {
     final String query = keyword.trim();
     if (query.isEmpty) return <Book>[];
-    final Map<String, dynamic> response = await _api(
-      '/search/get',
-      <String, String>{
-        's': query,
-        'type': '1009',
-        'limit': '30',
-        'offset': '${((page < 1 ? 1 : page) - 1) * 30}',
-      },
-    );
+    final Map<String, dynamic> response =
+        await _api('/search/get', <String, String>{
+          's': query,
+          'type': '1009',
+          'limit': '30',
+          'offset': '${((page < 1 ? 1 : page) - 1) * 30}',
+        });
     final Map<String, dynamic> result = _map(response['result']);
     return _list(result['djRadios']).map(_book).whereType<Book>().toList();
   }
@@ -227,8 +225,9 @@ class ShunNeteasePodcastSource extends ContentSource {
     String path,
     Map<String, String> parameters,
   ) async {
-    final Uri uri = Uri.parse('$_site/api$path')
-        .replace(queryParameters: parameters);
+    final Uri uri = Uri.parse(
+      '$_site/api$path',
+    ).replace(queryParameters: parameters);
     final Map<String, dynamic> response = await _http.getJson(
       uri,
       extraHeaders: <String, String>{

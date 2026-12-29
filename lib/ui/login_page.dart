@@ -92,7 +92,8 @@ class _LoginPageState extends State<LoginPage> {
     final String header = widget.signatureHeader;
     if (header.isEmpty) return;
     final String channel = _channelName;
-    final String script = '''
+    final String script =
+        '''
 (function () {
   if (window.__tingtingHooked) return;
   window.__tingtingHooked = true;
@@ -133,8 +134,9 @@ class _LoginPageState extends State<LoginPage> {
     if (_finishing || !mounted) return;
     try {
       final List<WebViewCookie> cookies = await _cookies();
-      final Set<String> names =
-          cookies.map((WebViewCookie cookie) => cookie.name).toSet();
+      final Set<String> names = cookies
+          .map((WebViewCookie cookie) => cookie.name)
+          .toSet();
       if (widget.cookieKeys.any(names.contains)) {
         await _finish();
         return;
@@ -171,8 +173,9 @@ class _LoginPageState extends State<LoginPage> {
       headers[headerName] = sign;
     }
     if (!mounted) return;
-    Navigator.of(context)
-        .pop(LoginResult(cookies: cookieHeader, headers: headers));
+    Navigator.of(
+      context,
+    ).pop(LoginResult(cookies: cookieHeader, headers: headers));
   }
 
   @override

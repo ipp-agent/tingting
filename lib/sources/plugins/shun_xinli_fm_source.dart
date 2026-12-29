@@ -67,15 +67,14 @@ class ShunXinliFmSource extends ContentSource {
     for (final (String name, String _) in _places) name,
   ];
 
-  static String _decode(String raw) =>
-      TextUtils.stripHtml(raw)
-          .replaceAll('&amp;', '&')
-          .replaceAll('&lt;', '<')
-          .replaceAll('&gt;', '>')
-          .replaceAll('&quot;', '"')
-          .replaceAll('&#39;', "'")
-          .replaceAll(RegExp(r'\s+'), ' ')
-          .trim();
+  static String _decode(String raw) => TextUtils.stripHtml(raw)
+      .replaceAll('&amp;', '&')
+      .replaceAll('&lt;', '<')
+      .replaceAll('&gt;', '>')
+      .replaceAll('&quot;', '"')
+      .replaceAll('&#39;', "'")
+      .replaceAll(RegExp(r'\s+'), ' ')
+      .trim();
 
   static String _pk(String url) =>
       RegExp(r'(?:pk=|/)(\d+)$').firstMatch(url)?.group(1) ?? '';

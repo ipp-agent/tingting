@@ -159,8 +159,9 @@ class Shun22TingSource extends ContentSource {
   Future<Playable> resolve(Book book, Chapter chapter) async {
     final Uri uri = Uri.parse(chapter.url ?? '');
     final String html = await _get(uri);
-    final Match? match = RegExp(r'''var\s+now\s*=\s*['"]([^'"]+)['"]''')
-        .firstMatch(html);
+    final Match? match = RegExp(
+      r'''var\s+now\s*=\s*['"]([^'"]+)['"]''',
+    ).firstMatch(html);
     String audioUrl = '';
     if (match != null) {
       final String escaped = match.group(1)!;

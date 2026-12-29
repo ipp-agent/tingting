@@ -248,8 +248,9 @@ class ShunDiantaiwangSource extends ContentSource {
           caseSensitive: false,
         ).firstMatch(html) ??
         RegExp(r'''var\s+vvid\s*=\s*['"]([^'"]+)['"]''').firstMatch(html) ??
-        RegExp(r'''var\s+video\s*=\s*\[\s*['"]([^'"]+)['"]''')
-            .firstMatch(html) ??
+        RegExp(
+          r'''var\s+video\s*=\s*\[\s*['"]([^'"]+)['"]''',
+        ).firstMatch(html) ??
         RegExp(
           r'''['"](https?://[^'"\s]+\.(?:m3u8|mp3|aac|flv)[^'"\s]*)['"]''',
           caseSensitive: false,

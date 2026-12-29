@@ -56,8 +56,9 @@ class _SearchPageState extends State<SearchPage> {
       _searched = keyword;
     });
     try {
-      final SourceQueryResult result = await AppScope.of(context)
-          .search(keyword, sourceId: _sourceId);
+      final SourceQueryResult result = await AppScope.of(
+        context,
+      ).search(keyword, sourceId: _sourceId);
       if (!mounted) return;
       setState(() {
         _results = result.books;
@@ -102,8 +103,9 @@ class _SearchPageState extends State<SearchPage> {
   }
 
   void _snack(String message) {
-    ScaffoldMessenger.of(context)
-        .showSnackBar(SnackBar(content: Text(message)));
+    ScaffoldMessenger.of(
+      context,
+    ).showSnackBar(SnackBar(content: Text(message)));
   }
 
   void _useKeyword(String keyword) {
@@ -337,8 +339,9 @@ class _SearchPageState extends State<SearchPage> {
                         sources[i].description,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: Theme.of(context).textTheme.bodySmall!
-                            .copyWith(color: scheme.onSurfaceVariant),
+                        style: Theme.of(context).textTheme.bodySmall!.copyWith(
+                          color: scheme.onSurfaceVariant,
+                        ),
                       ),
                     ),
                   ],
@@ -387,8 +390,9 @@ class _SearchPageState extends State<SearchPage> {
                   _sourceId == null
                       ? '「$_searched」共 ${_results.length} 个结果'
                       : '当前来源 ${visibleResults.length} 个 · 全部 ${_results.length} 个结果',
-                  style: Theme.of(context).textTheme.bodySmall!
-                      .copyWith(color: scheme.onSurfaceVariant),
+                  style: Theme.of(context).textTheme.bodySmall!.copyWith(
+                    color: scheme.onSurfaceVariant,
+                  ),
                 ),
                 if (_failedSources.isNotEmpty) ...<Widget>[
                   const SizedBox(height: 8),

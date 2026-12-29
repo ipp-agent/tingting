@@ -90,8 +90,9 @@ class LocalFoldersPage extends StatelessWidget {
     if (folder == null || !context.mounted) return;
     final String? saveError = await store.save(folder);
     if (saveError != null && context.mounted) {
-      ScaffoldMessenger.of(context)
-          .showSnackBar(SnackBar(content: Text(saveError)));
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text(saveError)));
     }
   }
 

@@ -126,21 +126,18 @@ class AppMcpPlaybackSnapshot {
   final String? error;
 }
 
-typedef AppMcpSearchCallback = Future<AppMcpQueryResult> Function(
-  String keyword, {
-  String? sourceId,
-});
-typedef AppMcpCatalogCallback = Future<AppMcpQueryResult> Function({
-  String? sourceId,
-  String? category,
-});
+typedef AppMcpSearchCallback =
+    Future<AppMcpQueryResult> Function(String keyword, {String? sourceId});
+typedef AppMcpCatalogCallback =
+    Future<AppMcpQueryResult> Function({String? sourceId, String? category});
 typedef AppMcpFindBookCallback = Future<Book?> Function(String bookId);
 typedef AppMcpOpenBookCallback = Future<Book> Function(Book book);
-typedef AppMcpPlayChapterCallback = Future<String?> Function(
-  Book book,
-  Chapter chapter, {
-  required bool restart,
-});
+typedef AppMcpPlayChapterCallback =
+    Future<String?> Function(
+      Book book,
+      Chapter chapter, {
+      required bool restart,
+    });
 typedef AppMcpPlaybackAction = Future<void> Function();
 
 /// 主控制器只需适配这一组依赖，AppMcpService 不反向持有 AppController。
@@ -333,7 +330,8 @@ class AppMcpService {
       ),
       McpTool(
         name: 'play_chapter',
-        description: '按 bookId 和章节 id 或从 1 开始的 chapterIndex 播放。书籍须来自搜索缓存、书库、当前播放或 findBook。',
+        description:
+            '按 bookId 和章节 id 或从 1 开始的 chapterIndex 播放。书籍须来自搜索缓存、书库、当前播放或 findBook。',
         inputSchema: <String, dynamic>{
           'type': 'object',
           'properties': <String, dynamic>{

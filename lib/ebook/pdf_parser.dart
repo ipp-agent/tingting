@@ -26,8 +26,9 @@ class PdfParser {
     if (RegExp(r'/Encrypt\b').hasMatch(input)) {
       throw const EbookParseException('加密 PDF 不支持文本提取');
     }
-    if (RegExp(r'/ToUnicode\b|/Subtype\s*/Type0\b|/Encoding\s*/Differences\b')
-        .hasMatch(input)) {
+    if (RegExp(
+      r'/ToUnicode\b|/Subtype\s*/Type0\b|/Encoding\s*/Differences\b',
+    ).hasMatch(input)) {
       throw const EbookParseException(
         '使用 Type0、Differences 或 ToUnicode 复杂字体映射的 PDF 暂不支持',
       );
@@ -48,14 +49,16 @@ class PdfParser {
       final int objectEnd = input.indexOf('endobj', object.end);
       if (objectEnd < 0) continue;
       final String body = input.substring(object.end, objectEnd);
-      final RegExpMatch? streamMarker = RegExp(r'\bstream(?:\r\n|\n|\r)')
-          .firstMatch(body);
+      final RegExpMatch? streamMarker = RegExp(
+        r'\bstream(?:\r\n|\n|\r)',
+      ).firstMatch(body);
       if (streamMarker == null) continue;
       final String dictionary = body.substring(0, streamMarker.start);
       if (RegExp(r'/Subtype\s*/Image\b').hasMatch(dictionary)) continue;
       final int dataStart = object.end + streamMarker.end;
-      final RegExpMatch? lengthMatch = RegExp(r'/Length\s+(\d+)(?!\s+\d+\s+R)')
-          .firstMatch(dictionary);
+      final RegExpMatch? lengthMatch = RegExp(
+        r'/Length\s+(\d+)(?!\s+\d+\s+R)',
+      ).firstMatch(dictionary);
       int? dataEnd;
       if (lengthMatch != null) {
         final int length = int.parse(lengthMatch.group(1)!);

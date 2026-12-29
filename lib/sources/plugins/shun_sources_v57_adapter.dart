@@ -246,9 +246,12 @@ class _ShunGlobalRadioSource extends DynamicSource {
     description: 'Radio Browser 全球网络电台目录。',
     home: 'https://de1.api.radio-browser.info',
     categories: <String, String>{
-      '中国电台': '/json/stations/search?limit=50&hidebroken=true&order=clickcount&reverse=true&countrycode=CN',
-      '新闻': '/json/stations/search?limit=50&hidebroken=true&order=clickcount&reverse=true&countrycode=CN&tag=news',
-      '音乐': '/json/stations/search?limit=50&hidebroken=true&order=clickcount&reverse=true&countrycode=CN&tag=music',
+      '中国电台':
+          '/json/stations/search?limit=50&hidebroken=true&order=clickcount&reverse=true&countrycode=CN',
+      '新闻':
+          '/json/stations/search?limit=50&hidebroken=true&order=clickcount&reverse=true&countrycode=CN&tag=news',
+      '音乐':
+          '/json/stations/search?limit=50&hidebroken=true&order=clickcount&reverse=true&countrycode=CN&tag=music',
     },
     catalog: ListRule(
       url: '{category}',

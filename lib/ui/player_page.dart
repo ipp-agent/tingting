@@ -176,8 +176,9 @@ class PlayerPage extends StatelessWidget {
       }
     } catch (error) {
       // ignore: use_build_context_synchronously
-      ScaffoldMessenger.of(context)
-          .showSnackBar(SnackBar(content: Text('切换失败：$error')));
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text('切换失败：$error')));
     }
   }
 
@@ -242,8 +243,9 @@ class PlayerPage extends StatelessWidget {
     final Chapter? chapter = app.player.chapter;
     if (book == null || chapter == null) return;
     if (app.player.isLive) {
-      ScaffoldMessenger.of(context)
-          .showSnackBar(const SnackBar(content: Text('直播流不支持缓存')));
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(const SnackBar(content: Text('直播流不支持缓存')));
       return;
     }
 

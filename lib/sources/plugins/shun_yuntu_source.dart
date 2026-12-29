@@ -98,13 +98,14 @@ class ShunYuntuSource extends ContentSource {
     final String query = keyword.trim();
     if (query.isEmpty) return <Book>[];
     final Uri uri =
-        Uri.parse('$_api/search/$_wechat/${Uri.encodeComponent(query)}')
-            .replace(
-              queryParameters: <String, String>{
-                'pageSize': '20',
-                'pageNum': '${page < 1 ? 1 : page}',
-              },
-            );
+        Uri.parse(
+          '$_api/search/$_wechat/${Uri.encodeComponent(query)}',
+        ).replace(
+          queryParameters: <String, String>{
+            'pageSize': '20',
+            'pageNum': '${page < 1 ? 1 : page}',
+          },
+        );
     final Map<String, dynamic> data = _map((await _json(uri))['data']);
     return _books(_list(data['list']));
   }

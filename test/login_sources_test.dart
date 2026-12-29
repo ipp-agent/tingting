@@ -40,36 +40,34 @@ class FakeHttp {
   AppHttpClient get httpClient => AppHttpClient(client: client);
 
   http.Request requestTo(String pathPart) => requests.firstWhere(
-        (http.Request request) => request.url.path.contains(pathPart),
-        orElse: () => throw StateError('没有请求过 $pathPart'),
-      );
+    (http.Request request) => request.url.path.contains(pathPart),
+    orElse: () => throw StateError('没有请求过 $pathPart'),
+  );
 
   bool hasRequestTo(String pathPart) => requests.any(
-        (http.Request request) => request.url.path.contains(pathPart),
-      );
+    (http.Request request) => request.url.path.contains(pathPart),
+  );
 }
 
 Map<String, dynamic> biliNav({
   bool loggedIn = false,
   String mid = '',
   bool withWbi = true,
-}) =>
-    <String, dynamic>{
-      'code': loggedIn ? 0 : -101,
-      'message': loggedIn ? '0' : '账号未登录',
-      'data': <String, dynamic>{
-        'isLogin': loggedIn,
-        'mid':
-            loggedIn ? (mid.isEmpty ? 123456 : int.tryParse(mid) ?? 123456) : 0,
-        if (withWbi)
-          'wbi_img': <String, dynamic>{
-            'img_url':
-                'https://i0.hdslb.com/bfs/wbi/7cd084941338484aae1ad9425b84077c.png',
-            'sub_url':
-                'https://i0.hdslb.com/bfs/wbi/4932caff0ff746eab6f01bf08b70ac45.png',
-          },
+}) => <String, dynamic>{
+  'code': loggedIn ? 0 : -101,
+  'message': loggedIn ? '0' : '账号未登录',
+  'data': <String, dynamic>{
+    'isLogin': loggedIn,
+    'mid': loggedIn ? (mid.isEmpty ? 123456 : int.tryParse(mid) ?? 123456) : 0,
+    if (withWbi)
+      'wbi_img': <String, dynamic>{
+        'img_url':
+            'https://i0.hdslb.com/bfs/wbi/7cd084941338484aae1ad9425b84077c.png',
+        'sub_url':
+            'https://i0.hdslb.com/bfs/wbi/4932caff0ff746eab6f01bf08b70ac45.png',
       },
-    };
+  },
+};
 
 Map<String, dynamic> biliDashResponse({
   int bandwidthHigh = 203786,
@@ -116,19 +114,18 @@ Map<String, dynamic> xmFreeTrack({
   String? path32 = 'https://aod.cos.tx.xmcdn.com/free/32k.m4a',
   String? path,
   bool isPaid = false,
-}) =>
-    <String, dynamic>{
-      'id': int.tryParse(trackId) ?? trackId,
-      'duration': 466,
-      'title': '《天地至尊》第1集',
-      'nickname': '主播',
-      'play_path_64': path64,
-      'play_path_32': path32,
-      'play_path': path,
-      'is_paid': isPaid,
-      'is_free': !isPaid,
-      'album_id': 57161773,
-    };
+}) => <String, dynamic>{
+  'id': int.tryParse(trackId) ?? trackId,
+  'duration': 466,
+  'title': '《天地至尊》第1集',
+  'nickname': '主播',
+  'play_path_64': path64,
+  'play_path_32': path32,
+  'play_path': path,
+  'is_paid': isPaid,
+  'is_free': !isPaid,
+  'album_id': 57161773,
+};
 
 /// 付费 / 会员内容对匿名请求只返回 null 地址。
 Map<String, dynamic> xmPaidTrack({String trackId = '325617128'}) =>
@@ -208,8 +205,9 @@ void main() {
 
   test('默认源列表不再注册登录高级源，个人订阅和存储源归入自有资源', () {
     final List<ContentSource> sources = SourceRegistry().sources;
-    final Set<String> ids =
-        sources.map((ContentSource source) => source.id).toSet();
+    final Set<String> ids = sources
+        .map((ContentSource source) => source.id)
+        .toSet();
 
     expect(ids, isNot(contains('bilibili')));
     expect(ids, isNot(contains('ximalaya')));
@@ -253,8 +251,7 @@ void main() {
       expect(groups[0].tabs.length, 9);
       expect(groups[0].tabs.first.value, 'search:有声小说');
       expect(
-        groups[0]
-            .tabs
+        groups[0].tabs
             .singleWhere((SourceCategoryTab tab) => tab.title == '英文有声书')
             .value,
         'search:audiobooks',
@@ -280,8 +277,9 @@ void main() {
         },
       );
 
-      final List<Book> books = await biliSource(fake)
-          .catalog(category: 'search:audiobooks', page: 2);
+      final List<Book> books = await biliSource(
+        fake,
+      ).catalog(category: 'search:audiobooks', page: 2);
       expect(books, isEmpty);
       expect(fake.hasRequestTo('/x/web-interface/nav'), isFalse);
     });
@@ -514,15 +512,14 @@ void main() {
     });
 
     test('播放：带 DASH 位请求 wbi 接口，取最高码率音频并带上必要请求头', () async {
-      final FakeHttp fake = FakeHttp(
-        <String, http.Response Function(http.Request)>{
-          '/x/web-interface/nav': (http.Request request) =>
-              jsonResponse(biliNav()),
-          '/x/player/wbi/playurl': (http.Request request) => jsonResponse(
-                biliDashResponse(highUrl: 'https://cdn.bilivideo.com/high.m4s'),
-              ),
-        },
-      );
+      final FakeHttp fake =
+          FakeHttp(<String, http.Response Function(http.Request)>{
+            '/x/web-interface/nav': (http.Request request) =>
+                jsonResponse(biliNav()),
+            '/x/player/wbi/playurl': (http.Request request) => jsonResponse(
+              biliDashResponse(highUrl: 'https://cdn.bilivideo.com/high.m4s'),
+            ),
+          });
       final Playable playable = await biliSource(fake).resolve(
         Book.create(sourceId: 'bilibili', rawId: 'BV1xx411c7mD', title: 'x'),
         const Chapter(
@@ -550,14 +547,13 @@ void main() {
     });
 
     test('播放：最高码率音轨缺地址时跳过，用下一条', () async {
-      final FakeHttp fake = FakeHttp(
-        <String, http.Response Function(http.Request)>{
-          '/x/web-interface/nav': (http.Request request) =>
-              jsonResponse(biliNav()),
-          '/x/player/wbi/playurl': (http.Request request) =>
-              jsonResponse(biliDashResponse(highUrl: null)),
-        },
-      );
+      final FakeHttp fake =
+          FakeHttp(<String, http.Response Function(http.Request)>{
+            '/x/web-interface/nav': (http.Request request) =>
+                jsonResponse(biliNav()),
+            '/x/player/wbi/playurl': (http.Request request) =>
+                jsonResponse(biliDashResponse(highUrl: null)),
+          });
       final Playable playable = await biliSource(fake).resolve(
         Book.create(sourceId: 'bilibili', rawId: 'BV1xx411c7mD', title: 'x'),
         const Chapter(
@@ -575,9 +571,8 @@ void main() {
           '/x/web-interface/nav': (http.Request request) =>
               jsonResponse(biliNav()),
           '/x/player/wbi/playurl': (http.Request request) => jsonResponse(
-                biliDashResponse(
-                    highBackup: 'https://cdn.bilivideo.com/high.m4s'),
-              ),
+            biliDashResponse(highBackup: 'https://cdn.bilivideo.com/high.m4s'),
+          ),
         },
       );
       final Playable playable = await biliSource(fake).resolve(
@@ -596,21 +591,20 @@ void main() {
         <String, http.Response Function(http.Request)>{
           '/x/web-interface/nav': (http.Request request) =>
               jsonResponse(biliNav()),
-          '/x/web-interface/view': (http.Request request) => jsonResponse(
-                <String, dynamic>{
-                  'code': 0,
-                  'data': <String, dynamic>{
-                    'pages': <dynamic>[
-                      <String, dynamic>{'cid': 111, 'page': 1},
-                      <String, dynamic>{'cid': 222, 'page': 2},
-                      <String, dynamic>{'cid': 333, 'page': 3},
-                    ],
-                  },
+          '/x/web-interface/view': (http.Request request) =>
+              jsonResponse(<String, dynamic>{
+                'code': 0,
+                'data': <String, dynamic>{
+                  'pages': <dynamic>[
+                    <String, dynamic>{'cid': 111, 'page': 1},
+                    <String, dynamic>{'cid': 222, 'page': 2},
+                    <String, dynamic>{'cid': 333, 'page': 3},
+                  ],
                 },
-              ),
+              }),
           '/x/player/wbi/playurl': (http.Request request) => jsonResponse(
-                biliDashResponse(highUrl: 'https://cdn.bilivideo.com/high.m4s'),
-              ),
+            biliDashResponse(highUrl: 'https://cdn.bilivideo.com/high.m4s'),
+          ),
         },
       );
       // 收藏夹 medias 不带 cid，章节 extra 只有 bvid。
@@ -631,10 +625,9 @@ void main() {
           ),
         ],
       );
-      final Playable playable = await biliSource(fake).resolve(
-        book,
-        book.chapters[1],
-      );
+      final Playable playable = await biliSource(
+        fake,
+      ).resolve(book, book.chapters[1]);
       final http.Request view = fake.requestTo('/x/web-interface/view');
       expect(view.url.queryParameters['bvid'], 'BV1xx411c7mD');
       final http.Request playurl = fake.requestTo('/x/player/wbi/playurl');
@@ -644,16 +637,14 @@ void main() {
     });
 
     test('播放：nav 没有 wbi_img 时退回不带签名的接口', () async {
-      final FakeHttp fake = FakeHttp(
-        <String, http.Response Function(http.Request)>{
-          '/x/web-interface/nav': (http.Request request) =>
-              jsonResponse(biliNav(withWbi: false)),
-          '/x/player/playurl': (http.Request request) => jsonResponse(
-                biliDashResponse(
-                    highUrl: 'https://cdn.bilivideo.com/plain.m4s'),
-              ),
-        },
-      );
+      final FakeHttp fake =
+          FakeHttp(<String, http.Response Function(http.Request)>{
+            '/x/web-interface/nav': (http.Request request) =>
+                jsonResponse(biliNav(withWbi: false)),
+            '/x/player/playurl': (http.Request request) => jsonResponse(
+              biliDashResponse(highUrl: 'https://cdn.bilivideo.com/plain.m4s'),
+            ),
+          });
       final Playable playable = await biliSource(fake).resolve(
         Book.create(sourceId: 'bilibili', rawId: 'BV1xx411c7mD', title: 'x'),
         const Chapter(
@@ -882,8 +873,7 @@ void main() {
 
       final Book book = (await xmSource(
         fake,
-      ).catalog(category: 'guangbojv:jingdian', page: 2))
-          .single;
+      ).catalog(category: 'guangbojv:jingdian', page: 2)).single;
       expect(book.rawId, '12345');
       expect(book.title, '广播剧专辑');
       expect(book.author, '剧组主播');
@@ -897,10 +887,9 @@ void main() {
     test('分类接口 ret 非 200 时给出业务码和原因', () async {
       final FakeHttp fake = FakeHttp(
         <String, http.Response Function(http.Request)>{
-          '/revision/category/queryCategoryPageAlbums': (
-            http.Request request,
-          ) =>
-              jsonResponse(<String, dynamic>{'ret': 500, 'msg': '目录维护中'}),
+          '/revision/category/queryCategoryPageAlbums':
+              (http.Request request) =>
+                  jsonResponse(<String, dynamic>{'ret': 500, 'msg': '目录维护中'}),
         },
       );
 
@@ -1011,16 +1000,15 @@ void main() {
     });
 
     test('64K 缺失时退回 32K / 原始地址', () async {
-      final FakeHttp fake = FakeHttp(
-        <String, http.Response Function(http.Request)>{
-          '/tracks/': (http.Request request) => jsonResponse(
-                xmFreeTrack(
-                  path64: null,
-                  path32: 'https://aod.cos.tx.xmcdn.com/free/32k.m4a',
-                ),
+      final FakeHttp fake =
+          FakeHttp(<String, http.Response Function(http.Request)>{
+            '/tracks/': (http.Request request) => jsonResponse(
+              xmFreeTrack(
+                path64: null,
+                path32: 'https://aod.cos.tx.xmcdn.com/free/32k.m4a',
               ),
-        },
-      );
+            ),
+          });
       final Playable playable = await xmSource(fake).resolve(
         Book.create(sourceId: 'ximalaya', rawId: '57161773', title: 'x'),
         const Chapter(id: '503082462', title: '第1集'),
@@ -1076,14 +1064,15 @@ void main() {
           },
         },
       );
-      final Playable playable = await xmSource(
-        fake,
-        cookies: '1&_token=42%26token',
-        sign: 'bid&&sid',
-      ).resolve(
-        Book.create(sourceId: 'ximalaya', rawId: '40121646', title: 'x'),
-        const Chapter(id: '325617128', title: '第1集'),
-      );
+      final Playable playable =
+          await xmSource(
+            fake,
+            cookies: '1&_token=42%26token',
+            sign: 'bid&&sid',
+          ).resolve(
+            Book.create(sourceId: 'ximalaya', rawId: '40121646', title: 'x'),
+            const Chapter(id: '325617128', title: '第1集'),
+          );
       expect(playable.url, _aesSamplePlain);
       expect(playable.headers['Referer'], 'https://www.ximalaya.com/');
     });
@@ -1107,14 +1096,15 @@ void main() {
               }),
         },
       );
-      final Playable playable = await xmSource(
-        fake,
-        cookies: '1&_token=42%26token',
-        sign: 'bid&&sid',
-      ).resolve(
-        Book.create(sourceId: 'ximalaya', rawId: '40121646', title: 'x'),
-        const Chapter(id: '325617128', title: '第1集'),
-      );
+      final Playable playable =
+          await xmSource(
+            fake,
+            cookies: '1&_token=42%26token',
+            sign: 'bid&&sid',
+          ).resolve(
+            Book.create(sourceId: 'ximalaya', rawId: '40121646', title: 'x'),
+            const Chapter(id: '325617128', title: '第1集'),
+          );
       expect(playable.url, plain);
     });
 
@@ -1227,9 +1217,9 @@ void main() {
       final FakeHttp fake = FakeHttp(
         <String, http.Response Function(http.Request)>{
           '/tracks/': (http.Request request) => jsonResponse(<String, dynamic>{
-                'res': false,
-                'msg': 'Future.filter predicate is not satisfied',
-              }, status: 400),
+            'res': false,
+            'msg': 'Future.filter predicate is not satisfied',
+          }, status: 400),
         },
       );
       await expectLater(
@@ -1251,12 +1241,12 @@ void main() {
       final FakeHttp fake = FakeHttp(
         <String, http.Response Function(http.Request)>{
           '/tracks/': (http.Request request) => http.Response(
-                '<html>blocked</html>',
-                200,
-                headers: <String, String>{
-                  'content-type': 'text/html; charset=utf-8',
-                },
-              ),
+            '<html>blocked</html>',
+            200,
+            headers: <String, String>{
+              'content-type': 'text/html; charset=utf-8',
+            },
+          ),
         },
       );
       await expectLater(
@@ -1278,12 +1268,8 @@ void main() {
       final FakeHttp fake = FakeHttp(
         <String, http.Response Function(http.Request)>{
           '/revision/album': (http.Request request) => jsonResponse(
-                <String, dynamic>{
-                  'ret': 401,
-                  'msg': '用户未登录',
-                  'isNeedLogin': true
-                },
-              ),
+            <String, dynamic>{'ret': 401, 'msg': '用户未登录', 'isNeedLogin': true},
+          ),
         },
       );
       await expectLater(

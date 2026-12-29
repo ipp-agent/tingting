@@ -9,10 +9,8 @@ import 'package:http/http.dart' as http;
 ///
 /// 生产环境走 [CharsetConverter]（平台自带解码器，支持 GBK/GB18030）；
 /// 单元测试可以注入假实现，避免依赖 MethodChannel。
-typedef CharsetDecoder = Future<String> Function(
-  String charset,
-  List<int> bytes,
-);
+typedef CharsetDecoder =
+    Future<String> Function(String charset, List<int> bytes);
 
 Future<String> _platformCharsetDecoder(String charset, List<int> bytes) =>
     CharsetConverter.decode(charset, Uint8List.fromList(bytes));

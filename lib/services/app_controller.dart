@@ -3,6 +3,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:wakelock_plus/wakelock_plus.dart';
 
 import '../ebook/ebook_store.dart';
 import '../ebook/tts_service.dart';
@@ -21,6 +22,7 @@ import 'audio_cache.dart';
 import 'builtin_rules.dart';
 import 'cloud_sync_manager.dart';
 import 'custom_source_store.dart';
+import 'http_client.dart';
 import 'library_store.dart';
 import 'listening_stats_store.dart';
 import 'local_folder_store.dart';
@@ -121,7 +123,28 @@ class AppController extends ChangeNotifier {
       settings.notificationLayout,
       seekStepSeconds: settings.seekStepSeconds,
     );
+    player.setLockScreenCover(settings.lockScreenCover);
+    player.setSleepStopService(settings.sleepStopService);
+    AppHttpClient.customUserAgent = settings.customUserAgent;
     _wasPlaying = player.isPlaying;
+    _syncWakelock();
+  }
+
+  bool _wakelockEnabled = false;
+
+  /// 播放中且用户允许时保持 CPU 唤醒；插件缺失（如桌面/测试环境）时静默忽略。
+  void _syncWakelock() {
+    final bool enable =
+        settings.keepAwakeWhilePlaying &&
+        player.isPlaying &&
+        !player.isExternal;
+    if (_wakelockEnabled == enable) return;
+    _wakelockEnabled = enable;
+    try {
+      unawaited(WakelockPlus.toggle(enable: enable).catchError((Object _) {}));
+    } catch (_) {
+      // 平台未实现唤醒锁时不影响播放。
+    }
   }
 
   static Future<AppController> create() async {
@@ -403,6 +426,10 @@ class AppController extends ChangeNotifier {
 
   void _onSettingsChanged() {
     _configureSources();
+    AppHttpClient.customUserAgent = settings.customUserAgent;
+    player.setLockScreenCover(settings.lockScreenCover);
+    player.setSleepStopService(settings.sleepStopService);
+    _syncWakelock();
     if (player.audioEffect != settings.audioEffect) {
       unawaited(player.setAudioEffect(settings.audioEffect));
     }
@@ -443,6 +470,7 @@ class AppController extends ChangeNotifier {
       library.flush();
     }
     _wasPlaying = playing;
+    _syncWakelock();
   }
 
   void _recordListeningTick() {
@@ -550,13 +578,36 @@ class AppController extends ChangeNotifier {
     String keyword, {
     String? sourceId,
     int page = 1,
-  }) {
+  }) async {
     final int safePage = page < 1 ? 1 : page;
-    return _query(
-      _targetSources(sourceId),
+    List<ContentSource> targets = _targetSources(sourceId);
+    if (sourceId == null && !settings.aggregateSearch && targets.isNotEmpty) {
+      targets = <ContentSource>[targets.first];
+    }
+    final SourceQueryResult result = await _query(
+      targets,
       (ContentSource source) => source.search(keyword, page: safePage),
       keyword: keyword,
     );
+    if (!settings.exactSearch) return result;
+    return SourceQueryResult(
+      books: filterExactSearch(result.books, keyword),
+      failedSources: result.failedSources,
+    );
+  }
+
+  /// 精确搜索：标题或作者必须完整包含关键词（不区分大小写）。
+  @visibleForTesting
+  static List<Book> filterExactSearch(List<Book> books, String keyword) {
+    final String needle = keyword.trim().toLowerCase();
+    if (needle.isEmpty) return books;
+    return books
+        .where(
+          (Book book) =>
+              book.title.toLowerCase().contains(needle) ||
+              book.author.toLowerCase().contains(needle),
+        )
+        .toList();
   }
 
   Future<SourceQueryResult> catalog({
@@ -747,13 +798,18 @@ class AppController extends ChangeNotifier {
         ? source as StreamingContentSource
         : null;
     final LibraryEntry? existing = library.entryFor(book.id);
-    final Duration startAt =
-        !restart &&
-            existing != null &&
-            existing.chapterId == chapter.id &&
-            existing.position < (chapter.duration ?? Duration.zero)
-        ? existing.position
-        : Duration.zero;
+    Duration startAt = Duration.zero;
+    if (!restart &&
+        existing != null &&
+        existing.chapterId == chapter.id &&
+        existing.position < (chapter.duration ?? Duration.zero)) {
+      startAt = existing.position;
+      final int rewindMs = settings.resumeRewindSeconds * 1000;
+      if (rewindMs > 0 && startAt > Duration.zero) {
+        final int remaining = startAt.inMilliseconds - rewindMs;
+        startAt = Duration(milliseconds: remaining < 0 ? 0 : remaining);
+      }
+    }
     final bool played = await player.play(
       book,
       chapter,
@@ -1046,6 +1102,14 @@ class AppController extends ChangeNotifier {
   @override
   void dispose() {
     _cancelAutoCache();
+    if (_wakelockEnabled) {
+      _wakelockEnabled = false;
+      try {
+        unawaited(WakelockPlus.disable().catchError((Object _) {}));
+      } catch (_) {
+        // 忽略平台缺失。
+      }
+    }
     library.flush();
     listeningStats.flush();
     settings.removeListener(_onSettingsChanged);

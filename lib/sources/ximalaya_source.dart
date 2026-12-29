@@ -495,7 +495,7 @@ class XimalayaSource extends ContentSource {
     url: url,
     headers: <String, String>{
       'Referer': 'https://www.ximalaya.com/',
-      'User-Agent': AppHttpClient.userAgent,
+      'User-Agent': AppHttpClient.effectiveUserAgent,
     },
   );
 

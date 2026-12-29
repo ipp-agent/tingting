@@ -16,6 +16,9 @@ class SourceRule {
     required this.home,
     this.headers = const <String, String>{},
     this.categories = const <String, String>{},
+    this.popularity = 0,
+    this.rating = 0,
+    this.hasAds = false,
     this.search,
     this.catalog,
     this.detail,
@@ -29,6 +32,11 @@ class SourceRule {
   final String home;
   final Map<String, String> headers;
 
+  /// 源元数据（可选）：热度、推荐指数（0–5 星）、是否含广告。
+  final int popularity;
+  final double rating;
+  final bool hasAds;
+
   /// 模块名 → 列表 URL（相对 home 或绝对地址）。
   final Map<String, String> categories;
   final ListRule? search;
@@ -38,6 +46,21 @@ class SourceRule {
 
   bool get supportsSearch => search != null;
   bool get supportsCatalog => categories.isNotEmpty && catalog != null;
+
+  static int _intValue(Object? value) {
+    if (value is num && value.isFinite) {
+      return value.toInt() < 0 ? 0 : value.toInt();
+    }
+    return 0;
+  }
+
+  static double _doubleValue(Object? value) {
+    if (value is num && value.isFinite) {
+      final double v = value.toDouble();
+      return v < 0 ? 0 : v;
+    }
+    return 0;
+  }
 
   static SourceRule? tryParse(String text) {
     try {
@@ -64,6 +87,9 @@ class SourceRule {
       home: '${json['home'] ?? ''}'.trim(),
       headers: stringMap(json['headers']),
       categories: stringMap(json['categories']),
+      popularity: _intValue(json['popularity']),
+      rating: _doubleValue(json['rating']).clamp(0.0, 5.0),
+      hasAds: json['hasAds'] == true,
       search: json['search'] is Map<String, dynamic>
           ? ListRule.fromJson(json['search'] as Map<String, dynamic>)
           : null,
@@ -87,6 +113,9 @@ class SourceRule {
     'home': home,
     if (headers.isNotEmpty) 'headers': headers,
     if (categories.isNotEmpty) 'categories': categories,
+    if (popularity > 0) 'popularity': popularity,
+    if (rating > 0) 'rating': rating,
+    if (hasAds) 'hasAds': true,
     if (search != null) 'search': search!.toJson(),
     if (catalog != null) 'catalog': catalog!.toJson(),
     if (detail != null) 'detail': detail!.toJson(),

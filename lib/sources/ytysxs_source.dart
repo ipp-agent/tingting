@@ -39,6 +39,9 @@ class YtysxsSource extends ContentSource {
   String get name => '悦听有声书';
 
   @override
+  double get rating => 4.0;
+
+  @override
   String get description => '悦听有声书的公开书库，按分类浏览；站内搜索需人机验证，不支持搜索。';
 
   @override
@@ -199,7 +202,7 @@ class YtysxsSource extends ContentSource {
       mimeType: 'audio/mpeg',
       headers: <String, String>{
         'Referer': '$_host/',
-        'User-Agent': AppHttpClient.userAgent,
+        'User-Agent': AppHttpClient.effectiveUserAgent,
       },
     );
   }

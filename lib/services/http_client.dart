@@ -30,13 +30,21 @@ class AppHttpClient {
       'Mozilla/5.0 (Linux; Android 13; Pixel 7) AppleWebKit/537.36 '
       '(KHTML, like Gecko) Chrome/124.0.0.0 Mobile Safari/537.36';
 
+  /// 用户在设置里填写的自定义 UA；为空时回落到 [userAgent]。
+  static String customUserAgent = '';
+
+  static String get effectiveUserAgent {
+    final String value = customUserAgent.trim();
+    return value.isEmpty ? userAgent : value;
+  }
+
   static const int _maxAttempts = 3;
 
   Map<String, String> headers({
     Map<String, String> extraHeaders = const <String, String>{},
   }) {
     return <String, String>{
-      'User-Agent': userAgent,
+      'User-Agent': effectiveUserAgent,
       'Accept': 'application/json, text/plain, */*',
       ...extraHeaders,
     };

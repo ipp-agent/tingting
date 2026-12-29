@@ -179,7 +179,7 @@ class BilibiliSource extends ContentSource {
   Map<String, String> get _playbackHeaders => <String, String>{
     'Referer': _referer,
     'Origin': _origin,
-    'User-Agent': AppHttpClient.userAgent,
+    'User-Agent': AppHttpClient.effectiveUserAgent,
     if (_login.cookies.isNotEmpty) 'Cookie': _login.cookies,
   };
 

@@ -46,7 +46,7 @@ class ShunPageBarSource extends ContentSource {
       : categoryPaths.keys.toList(growable: false);
 
   Map<String, String> _headers({String referer = ''}) => <String, String>{
-    'User-Agent': AppHttpClient.userAgent,
+    'User-Agent': AppHttpClient.effectiveUserAgent,
     if (referer.isNotEmpty) 'Referer': referer,
   };
 

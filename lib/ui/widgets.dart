@@ -1,6 +1,9 @@
+import 'dart:io';
+
 import 'package:material_ui/material_ui.dart';
 
 import '../models.dart';
+import 'app_scope.dart';
 import 'theme.dart';
 
 /// 统一的封面组件。
@@ -27,12 +30,21 @@ class CoverImage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final AppScope? scope = context
+        .dependOnInheritedWidgetOfExactType<AppScope>();
+    final bool forceDefault =
+        scope?.notifier?.settings.forceDefaultCover ?? false;
+    final String defaultCoverPath =
+        scope?.notifier?.settings.defaultCoverPath ?? '';
+    final bool useDefault = forceDefault || url.isEmpty;
     final Widget content = ClipRRect(
       borderRadius: BorderRadius.circular(radius),
       child: SizedBox(
         width: width,
         height: height,
-        child: url.isEmpty ? _placeholder(context) : _network(context),
+        child: useDefault
+            ? _defaultCover(context, defaultCoverPath)
+            : _network(context),
       ),
     );
     if (!showPlayBadge) return content;
@@ -59,6 +71,26 @@ class CoverImage extends StatelessWidget {
         ),
       ],
     );
+  }
+
+  /// 默认封面：优先用用户选的本地图片，否则回落到标题字体封面。
+  Widget _defaultCover(BuildContext context, String path) {
+    if (path.isNotEmpty) {
+      final File file = File(path);
+      if (file.existsSync()) {
+        return Image.file(
+          file,
+          fit: BoxFit.cover,
+          gaplessPlayback: true,
+          errorBuilder: (
+            BuildContext context,
+            Object error,
+            StackTrace? stack,
+          ) => _placeholder(context),
+        );
+      }
+    }
+    return _placeholder(context);
   }
 
   Widget _network(BuildContext context) {

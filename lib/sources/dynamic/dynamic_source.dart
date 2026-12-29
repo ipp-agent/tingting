@@ -49,15 +49,22 @@ class DynamicSource extends ContentSource {
   bool get supportsImport => false;
 
   @override
+  int get popularity => rule.popularity;
+
+  @override
+  double get rating => rule.rating;
+
+  @override
+  bool get hasAds => rule.hasAds;
+
+  @override
   List<String> get categories => rule.categories.keys.toList(growable: false);
 
   @override
   void configure(SourceContext context) {}
 
   Map<String, String> get _headers => <String, String>{
-    'User-Agent':
-        'Mozilla/5.0 (Linux; Android 13; Pixel 7) AppleWebKit/537.36 '
-        '(KHTML, like Gecko) Chrome/124.0.0.0 Mobile Safari/537.36',
+    'User-Agent': AppHttpClient.effectiveUserAgent,
     ...rule.headers,
   };
 

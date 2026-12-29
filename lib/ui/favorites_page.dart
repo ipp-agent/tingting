@@ -1,3 +1,6 @@
+import 'dart:convert';
+
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../models.dart';
@@ -5,8 +8,18 @@ import '../services/app_controller.dart';
 import 'app_scope.dart';
 import 'book_detail_page.dart';
 import 'bookmarks_page.dart';
+import 'launch_utils.dart';
+import 'player_page.dart';
 import 'theme.dart';
 import 'widgets.dart';
+
+/// 收藏排序方式；值持久化在 [SettingsStore.favoriteSort]。
+const Map<String, String> _sortOptions = <String, String>{
+  'recent': '默认顺序',
+  'title': '书名',
+  'author': '作者',
+  'progress': '播放进度',
+};
 
 /// 「收藏」页。收藏只是本地书架，和书源无关，所以单独一个 Tab。
 class FavoritesPage extends StatefulWidget {
@@ -21,8 +34,37 @@ class _FavoritesPageState extends State<FavoritesPage> {
   bool _gridMode = true;
 
   Future<void> _open(BuildContext context, Book book) async {
-    final Book detailed = await AppScope.of(context).openBook(book);
+    final AppController app = AppScope.of(context);
+    final Book detailed = await app.openBook(book);
     if (!context.mounted) return;
+    if (app.settings.favoriteDirectPlay && detailed.chapters.isNotEmpty) {
+      final entry = app.library.entryFor(detailed.id);
+      final Chapter chapter = detailed.chapters.firstWhere(
+        (Chapter c) => c.id == entry?.chapterId,
+        orElse: () => detailed.chapters.first,
+      );
+      try {
+        final String? external = await app.play(detailed, chapter);
+        if (!context.mounted) return;
+        if (external != null) {
+          await launchExternal(context, external);
+          return;
+        }
+      } catch (error) {
+        if (!context.mounted) return;
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text('播放失败：$error')));
+        return;
+      }
+      if (!context.mounted) return;
+      await Navigator.push(
+        context,
+        MaterialPageRoute<void>(
+          builder: (BuildContext context) => const PlayerPage(),
+        ),
+      );
+      return;
+    }
     await Navigator.push(
       context,
       MaterialPageRoute<void>(
@@ -41,11 +83,222 @@ class _FavoritesPageState extends State<FavoritesPage> {
     return books.where((Book book) => _categoryOf(book) == category).toList();
   }
 
+  List<Book> _sorted(List<Book> books, AppController app) {
+    final List<Book> list = List<Book>.of(books);
+    switch (app.settings.favoriteSort) {
+      case 'title':
+        list.sort((Book a, Book b) => a.title.compareTo(b.title));
+        break;
+      case 'author':
+        list.sort((Book a, Book b) {
+          final int byAuthor = a.author.compareTo(b.author);
+          return byAuthor != 0 ? byAuthor : a.title.compareTo(b.title);
+        });
+        break;
+      case 'progress':
+        list.sort((Book a, Book b) {
+          final double pa = app.library.entryFor(a.id)?.progress ?? 0;
+          final double pb = app.library.entryFor(b.id)?.progress ?? 0;
+          final int byProgress = pb.compareTo(pa);
+          return byProgress != 0 ? byProgress : a.title.compareTo(b.title);
+        });
+        break;
+      default:
+        break;
+    }
+    return list;
+  }
+
+  void _toast(String message) {
+    ScaffoldMessenger.of(context)
+        .showSnackBar(SnackBar(content: Text(message)));
+  }
+
+  Future<void> _onMenu(
+    BuildContext context,
+    String value,
+    List<Book> allBooks,
+    String selectedCategory,
+  ) async {
+    final AppController app = AppScope.of(context);
+    if (value == 'rename') {
+      await _renameCategory(context, app, selectedCategory);
+      return;
+    }
+    if (value.startsWith('sort:')) {
+      await app.settings.setFavoriteSort(value.substring('sort:'.length));
+      return;
+    }
+    if (value == 'export') {
+      if (allBooks.isEmpty) {
+        _toast('还没有可导出的收藏');
+        return;
+      }
+      await Clipboard.setData(ClipboardData(text: Book.encodeList(allBooks)));
+      if (!mounted) return;
+      _toast('已导出 ${allBooks.length} 本收藏到剪贴板');
+      return;
+    }
+    if (value == 'import') {
+      final ClipboardData? data = await Clipboard.getData(Clipboard.kTextPlain);
+      final List<Book> books = _parseImported(data?.text ?? '');
+      if (!mounted) return;
+      if (books.isEmpty) {
+        _toast('剪贴板里没有可导入的收藏 JSON');
+        return;
+      }
+      final int added = app.library.importFavorites(books);
+      _toast(added == 0 ? '剪贴板里的收藏都已在书架里' : '已导入 $added 本收藏');
+    }
+  }
+
+  static List<Book> _parseImported(String text) {
+    final String trimmed = text.trim();
+    if (trimmed.isEmpty) return <Book>[];
+    if (trimmed.startsWith('[')) return Book.decodeList(trimmed);
+    if (trimmed.startsWith('{')) {
+      try {
+        final dynamic decoded = jsonDecode(trimmed);
+        if (decoded is Map<String, dynamic>) {
+          return <Book>[Book.fromJson(decoded)];
+        }
+      } catch (_) {
+        // 非法 JSON 按空结果处理。
+      }
+    }
+    return <Book>[];
+  }
+
+  Future<void> _renameCategory(
+    BuildContext context,
+    AppController app,
+    String from,
+  ) async {
+    if (from == '全部') {
+      _toast('先切换到要重命名的分类');
+      return;
+    }
+    final TextEditingController controller = TextEditingController(
+      text: from == '未分类' ? '' : from,
+    );
+    final String? target = await showDialog<String>(
+      context: context,
+      builder: (BuildContext dialogContext) => AlertDialog(
+        title: const Text('重命名当前分类'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: <Widget>[
+            Text('把「$from」下的收藏改到新的分类名称：'),
+            const SizedBox(height: 12),
+            TextField(
+              controller: controller,
+              autofocus: true,
+              maxLength: 30,
+              decoration: const InputDecoration(labelText: '新分类名称'),
+            ),
+          ],
+        ),
+        actions: <Widget>[
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext),
+            child: const Text('取消'),
+          ),
+          TextButton(
+            onPressed: () =>
+                Navigator.pop(dialogContext, controller.text.trim()),
+            child: const Text('重命名'),
+          ),
+        ],
+      ),
+    );
+    controller.dispose();
+    if (target == null) return;
+    if (target.isEmpty) {
+      if (mounted) _toast('分类名称不能为空');
+      return;
+    }
+    final int changed = app.library.renameFavoriteCategory(from, target);
+    if (!mounted) return;
+    if (changed == 0) {
+      _toast('没有找到属于「$from」的收藏');
+      return;
+    }
+    setState(() => _category = target);
+    _toast('已把 $changed 本收藏改到「$target」');
+  }
+
+  Widget _menu(
+    BuildContext context,
+    AppController app,
+    List<Book> books,
+    String selectedCategory,
+  ) {
+    final String currentSort = app.settings.favoriteSort;
+    return PopupMenuButton<String>(
+      tooltip: '更多选项',
+      icon: const Icon(Icons.more_vert_rounded),
+      onSelected: (String value) =>
+          _onMenu(context, value, books, selectedCategory),
+      itemBuilder: (BuildContext context) => <PopupMenuEntry<String>>[
+        PopupMenuItem<String>(
+          value: 'rename',
+          enabled: selectedCategory != '全部',
+          child: const Row(
+            children: <Widget>[
+              Icon(Icons.drive_file_rename_outline_rounded, size: 20),
+              SizedBox(width: 12),
+              Text('重命名当前分类'),
+            ],
+          ),
+        ),
+        const PopupMenuDivider(),
+        for (final MapEntry<String, String> item in _sortOptions.entries)
+          PopupMenuItem<String>(
+            value: 'sort:${item.key}',
+            child: Row(
+              children: <Widget>[
+                Icon(
+                  currentSort == item.key
+                      ? Icons.radio_button_checked_rounded
+                      : Icons.radio_button_unchecked_rounded,
+                  size: 20,
+                ),
+                const SizedBox(width: 12),
+                Text(item.value),
+              ],
+            ),
+          ),
+        const PopupMenuDivider(),
+        const PopupMenuItem<String>(
+          value: 'export',
+          child: Row(
+            children: <Widget>[
+              Icon(Icons.copy_rounded, size: 20),
+              SizedBox(width: 12),
+              Text('导出到剪贴板'),
+            ],
+          ),
+        ),
+        const PopupMenuItem<String>(
+          value: 'import',
+          child: Row(
+            children: <Widget>[
+              Icon(Icons.content_paste_rounded, size: 20),
+              SizedBox(width: 12),
+              Text('从剪贴板导入'),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final AppController app = AppScope.of(context);
     return AnimatedBuilder(
-      animation: app.library,
+      animation: Listenable.merge(<Listenable>[app.library, app.settings]),
       builder: (BuildContext context, Widget? child) {
         final List<Book> books = app.library.favorites;
         final List<String> sortedCategories =
@@ -58,7 +311,10 @@ class _FavoritesPageState extends State<FavoritesPage> {
         final String selectedCategory = sortedCategories.contains(_category)
             ? _category
             : '全部';
-        final List<Book> visibleBooks = _filter(books, selectedCategory);
+        final List<Book> visibleBooks = _sorted(
+          _filter(books, selectedCategory),
+          app,
+        );
         return SafeArea(
           bottom: false,
           child: Column(
@@ -68,7 +324,7 @@ class _FavoritesPageState extends State<FavoritesPage> {
                 title: '收藏',
                 subtitle: books.isEmpty
                     ? '还没有收藏的书'
-                    : '${visibleBooks.length} / ${books.length} 本',
+                    : '${visibleBooks.length} / ${books.length} 本 · ${_sortOptions[app.settings.favoriteSort] ?? ''}',
                 leading: const NavDrawerButton(),
                 action: Row(
                   mainAxisSize: MainAxisSize.min,
@@ -86,7 +342,7 @@ class _FavoritesPageState extends State<FavoritesPage> {
                       ),
                     ),
                     if (books.isNotEmpty) ...<Widget>[
-                      const SizedBox(width: 6),
+                      const SizedBox(width: 2),
                       TonalIconButton(
                         icon: _gridMode
                             ? Icons.view_list_outlined
@@ -95,6 +351,7 @@ class _FavoritesPageState extends State<FavoritesPage> {
                         size: 42,
                         onPressed: () => setState(() => _gridMode = !_gridMode),
                       ),
+                      _menu(context, app, books, selectedCategory),
                     ],
                   ],
                 ),

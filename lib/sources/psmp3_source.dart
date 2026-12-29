@@ -52,6 +52,9 @@ class Psmp3Source extends ContentSource {
   String get name => '评书随身听';
 
   @override
+  double get rating => 4.5;
+
+  @override
   String get description => '评书随身听（单田芳、袁阔成等）公开书目，按演员浏览；不支持站内搜索。';
 
   @override
@@ -246,7 +249,7 @@ class Psmp3Source extends ContentSource {
       mimeType: 'audio/mpeg',
       headers: <String, String>{
         'Referer': '$_host/',
-        'User-Agent': AppHttpClient.userAgent,
+        'User-Agent': AppHttpClient.effectiveUserAgent,
       },
     );
   }

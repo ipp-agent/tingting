@@ -53,6 +53,9 @@ class TingTingFmSource extends ContentSource {
   String get name => '听听FM';
 
   @override
+  double get rating => 4.0;
+
+  @override
   String get description =>
       '北京广播电台直播与节目回听。电台页列出今天、昨天已有音频的节目，单个节目只列最新一页（约 20 期）。';
 

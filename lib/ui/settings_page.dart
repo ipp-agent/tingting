@@ -1,3 +1,4 @@
+import 'package:file_picker/file_picker.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../app_info.dart';
@@ -30,6 +31,7 @@ class _SettingsPageState extends State<SettingsPage> {
   final TextEditingController _webdavPass = TextEditingController();
   final TextEditingController _localPath = TextEditingController();
   final TextEditingController _newFeed = TextEditingController();
+  final TextEditingController _userAgent = TextEditingController();
 
   @override
   void didChangeDependencies() {
@@ -40,6 +42,7 @@ class _SettingsPageState extends State<SettingsPage> {
     _webdavUser.text = _settings.webdavUser;
     _webdavPass.text = _settings.webdavPassword;
     _localPath.text = _settings.localPath;
+    _userAgent.text = _settings.customUserAgent;
     _initialized = true;
   }
 
@@ -50,6 +53,7 @@ class _SettingsPageState extends State<SettingsPage> {
     _webdavPass.dispose();
     _localPath.dispose();
     _newFeed.dispose();
+    _userAgent.dispose();
     super.dispose();
   }
 
@@ -189,6 +193,318 @@ class _SettingsPageState extends State<SettingsPage> {
                     ),
                   ),
                 ),
+                const Divider(height: 1, indent: 16, endIndent: 16),
+                ListTile(
+                  title: Text('恢复播放时后退', style: theme.textTheme.titleSmall),
+                  subtitle: Text(
+                    app.settings.resumeRewindSeconds == 0
+                        ? '从上次停下的位置继续'
+                        : '回退 ${app.settings.resumeRewindSeconds} 秒再继续，避免漏听',
+                    style: theme.textTheme.bodySmall!.copyWith(
+                      color: scheme.onSurfaceVariant,
+                    ),
+                  ),
+                  trailing: const Icon(Icons.chevron_right_rounded),
+                  onTap: () async {
+                    final String? picked = await _pickOption('恢复播放时后退几秒', {
+                      for (final int value in <int>[0, 3, 5, 10, 15, 30])
+                        '$value': value == 0 ? '不后退' : '$value 秒',
+                    }, '${app.settings.resumeRewindSeconds}');
+                    if (picked == null) return;
+                    await app.settings.setResumeRewindSeconds(
+                      int.parse(picked),
+                    );
+                  },
+                ),
+                SwitchListTile(
+                  value: app.settings.keepAwakeWhilePlaying,
+                  onChanged: (bool value) =>
+                      app.settings.setKeepAwakeWhilePlaying(value),
+                  title: Text('播放时保持屏幕常亮', style: theme.textTheme.titleSmall),
+                  subtitle: Text(
+                    '播放期间不自动熄屏；暂停或退出播放页后恢复系统熄屏',
+                    style: theme.textTheme.bodySmall!.copyWith(
+                      color: scheme.onSurfaceVariant,
+                    ),
+                  ),
+                ),
+                SwitchListTile(
+                  value: app.settings.showPlaybackMode,
+                  onChanged: (bool value) =>
+                      app.settings.setShowPlaybackMode(value),
+                  title: Text('显示播放模式按钮', style: theme.textTheme.titleSmall),
+                  subtitle: Text(
+                    '在播放页快捷栏显示顺序 / 单曲 / 列表切换',
+                    style: theme.textTheme.bodySmall!.copyWith(
+                      color: scheme.onSurfaceVariant,
+                    ),
+                  ),
+                ),
+                SwitchListTile(
+                  value: app.settings.sleepStopService,
+                  onChanged: (bool value) =>
+                      app.settings.setSleepStopService(value),
+                  title: Text('定时关闭后完全停止', style: theme.textTheme.titleSmall),
+                  subtitle: Text(
+                    '定时关闭到点后停止播放并释放音频服务',
+                    style: theme.textTheme.bodySmall!.copyWith(
+                      color: scheme.onSurfaceVariant,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            _section(
+              title: '列表与显示',
+              subtitle: '书源 / 章节列数、收藏排序与字幕字号',
+              children: <Widget>[
+                ListTile(
+                  title: Text('书源列数', style: theme.textTheme.titleSmall),
+                  subtitle: Text(
+                    '${app.settings.sourceColumns} 列',
+                    style: theme.textTheme.bodySmall!.copyWith(
+                      color: scheme.onSurfaceVariant,
+                    ),
+                  ),
+                  trailing: const Icon(Icons.chevron_right_rounded),
+                  onTap: () async {
+                    final String? picked = await _pickOption(
+                      '书源列数',
+                      <String, String>{
+                        for (int i = 1; i <= 5; i++) '$i': '$i 列',
+                      },
+                      '${app.settings.sourceColumns}',
+                    );
+                    if (picked == null) return;
+                    await app.settings.setSourceColumns(int.parse(picked));
+                  },
+                ),
+                ListTile(
+                  title: Text('章节列数', style: theme.textTheme.titleSmall),
+                  subtitle: Text(
+                    '${app.settings.chapterColumns} 列',
+                    style: theme.textTheme.bodySmall!.copyWith(
+                      color: scheme.onSurfaceVariant,
+                    ),
+                  ),
+                  trailing: const Icon(Icons.chevron_right_rounded),
+                  onTap: () async {
+                    final String? picked = await _pickOption(
+                      '章节列数',
+                      <String, String>{
+                        for (int i = 1; i <= 3; i++) '$i': '$i 列',
+                      },
+                      '${app.settings.chapterColumns}',
+                    );
+                    if (picked == null) return;
+                    await app.settings.setChapterColumns(int.parse(picked));
+                  },
+                ),
+                ListTile(
+                  title: Text('收藏默认排序', style: theme.textTheme.titleSmall),
+                  subtitle: Text(
+                    _favoriteSortLabel(app.settings.favoriteSort),
+                    style: theme.textTheme.bodySmall!.copyWith(
+                      color: scheme.onSurfaceVariant,
+                    ),
+                  ),
+                  trailing: const Icon(Icons.chevron_right_rounded),
+                  onTap: () async {
+                    final String? picked = await _pickOption(
+                      '收藏默认排序',
+                      const <String, String>{
+                        'recent': '默认顺序',
+                        'title': '书名',
+                        'author': '作者',
+                        'progress': '播放进度',
+                      },
+                      app.settings.favoriteSort,
+                    );
+                    if (picked == null) return;
+                    await app.settings.setFavoriteSort(picked);
+                  },
+                ),
+                SwitchListTile(
+                  value: app.settings.favoriteDirectPlay,
+                  onChanged: (bool value) =>
+                      app.settings.setFavoriteDirectPlay(value),
+                  title: Text('点击收藏直接播放', style: theme.textTheme.titleSmall),
+                  subtitle: Text(
+                    '关闭时先进入详情页；开启后点击收藏直接开始播放',
+                    style: theme.textTheme.bodySmall!.copyWith(
+                      color: scheme.onSurfaceVariant,
+                    ),
+                  ),
+                ),
+                ListTile(
+                  title: Text('字幕与歌词字号', style: theme.textTheme.titleSmall),
+                  subtitle: Text(
+                    _fontSizeLabel(app.settings.transcriptFontSize),
+                    style: theme.textTheme.bodySmall!.copyWith(
+                      color: scheme.onSurfaceVariant,
+                    ),
+                  ),
+                  trailing: const Icon(Icons.chevron_right_rounded),
+                  onTap: () async {
+                    final String? picked = await _pickOption(
+                      '字幕与歌词字号',
+                      const <String, String>{
+                        'small': '小',
+                        'medium': '中',
+                        'large': '大',
+                      },
+                      app.settings.transcriptFontSize,
+                    );
+                    if (picked == null) return;
+                    await app.settings.setTranscriptFontSize(picked);
+                  },
+                ),
+              ],
+            ),
+            _section(
+              title: '启动与封面',
+              subtitle: '打开应用时自动进入的页面与封面显示方式',
+              children: <Widget>[
+                ListTile(
+                  title: Text('启动时自动打开', style: theme.textTheme.titleSmall),
+                  subtitle: Text(
+                    _startupPageLabel(app.settings.startupPage),
+                    style: theme.textTheme.bodySmall!.copyWith(
+                      color: scheme.onSurfaceVariant,
+                    ),
+                  ),
+                  trailing: const Icon(Icons.chevron_right_rounded),
+                  onTap: () async {
+                    final String? picked = await _pickOption(
+                      '启动时自动打开',
+                      const <String, String>{
+                        'off': '不自动打开',
+                        'sources': '书源',
+                        'favorites': '收藏',
+                        'history': '历史',
+                        'playing': '正在播放',
+                      },
+                      app.settings.startupPage,
+                    );
+                    if (picked == null) return;
+                    await app.settings.setStartupPage(picked);
+                  },
+                ),
+                SwitchListTile(
+                  value: app.settings.lockScreenCover,
+                  onChanged: (bool value) =>
+                      app.settings.setLockScreenCover(value),
+                  title: Text('锁屏 / 通知封面', style: theme.textTheme.titleSmall),
+                  subtitle: Text(
+                    app.settings.lockScreenCover
+                        ? '播放时在锁屏和通知卡片上显示封面'
+                        : '不显示封面，避免部分系统锁屏取图失败',
+                    style: theme.textTheme.bodySmall!.copyWith(
+                      color: scheme.onSurfaceVariant,
+                    ),
+                  ),
+                ),
+                SwitchListTile(
+                  value: app.settings.forceDefaultCover,
+                  onChanged: (bool value) =>
+                      app.settings.setForceDefaultCover(value),
+                  title: Text('强制使用默认封面', style: theme.textTheme.titleSmall),
+                  subtitle: Text(
+                    '所有书籍都显示默认封面，不加载网络封面',
+                    style: theme.textTheme.bodySmall!.copyWith(
+                      color: scheme.onSurfaceVariant,
+                    ),
+                  ),
+                ),
+                ListTile(
+                  title: Text('默认封面', style: theme.textTheme.titleSmall),
+                  subtitle: Text(
+                    app.settings.defaultCoverPath.isEmpty
+                        ? '未选择，使用标题字体封面'
+                        : app.settings.defaultCoverPath,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: theme.textTheme.bodySmall!.copyWith(
+                      color: scheme.onSurfaceVariant,
+                    ),
+                  ),
+                  trailing: app.settings.defaultCoverPath.isEmpty
+                      ? const Icon(Icons.chevron_right_rounded)
+                      : IconButton(
+                          icon: const Icon(Icons.close_rounded),
+                          tooltip: '清除默认封面',
+                          onPressed: () => app.settings.setDefaultCoverPath(''),
+                        ),
+                  onTap: () async {
+                    final FilePickerResult? result = await FilePicker.platform
+                        .pickFiles(type: FileType.image);
+                    final String? path = result?.files.single.path;
+                    if (path == null || path.isEmpty) return;
+                    await app.settings.setDefaultCoverPath(path);
+                    if (!mounted) return;
+                    _toast('默认封面已更新');
+                  },
+                ),
+                ListTile(
+                  title: Text('清除封面缓存', style: theme.textTheme.titleSmall),
+                  subtitle: Text(
+                    '清空内存中的网络封面缓存，重新加载封面',
+                    style: theme.textTheme.bodySmall!.copyWith(
+                      color: scheme.onSurfaceVariant,
+                    ),
+                  ),
+                  onTap: () {
+                    PaintingBinding.instance.imageCache.clear();
+                    PaintingBinding.instance.imageCache.clearLiveImages();
+                    _toast('封面缓存已清除');
+                  },
+                ),
+              ],
+            ),
+            _section(
+              title: '搜索',
+              subtitle: '多个书源之间的搜索方式',
+              children: <Widget>[
+                SwitchListTile(
+                  value: app.settings.aggregateSearch,
+                  onChanged: (bool value) =>
+                      app.settings.setAggregateSearch(value),
+                  title: Text('聚合搜索', style: theme.textTheme.titleSmall),
+                  subtitle: Text(
+                    app.settings.aggregateSearch
+                        ? '同时搜索所有已启用的书源并合并结果'
+                        : '只搜索第一个已启用的书源，结果更快',
+                    style: theme.textTheme.bodySmall!.copyWith(
+                      color: scheme.onSurfaceVariant,
+                    ),
+                  ),
+                ),
+                SwitchListTile(
+                  value: app.settings.exactSearch,
+                  onChanged: (bool value) => app.settings.setExactSearch(value),
+                  title: Text('精确搜索', style: theme.textTheme.titleSmall),
+                  subtitle: Text(
+                    '只保留书名或作者包含完整关键词的结果',
+                    style: theme.textTheme.bodySmall!.copyWith(
+                      color: scheme.onSurfaceVariant,
+                    ),
+                  ),
+                ),
+                ListTile(
+                  title: Text('清空搜索记录', style: theme.textTheme.titleSmall),
+                  subtitle: Text(
+                    '已记录 ${app.settings.searchHistory.length} 条',
+                    style: theme.textTheme.bodySmall!.copyWith(
+                      color: scheme.onSurfaceVariant,
+                    ),
+                  ),
+                  trailing: const Icon(Icons.delete_sweep_outlined),
+                  onTap: () async {
+                    await app.settings.clearSearchHistory();
+                    if (!mounted) return;
+                    _toast('搜索记录已清空');
+                  },
+                ),
               ],
             ),
             _section(
@@ -242,6 +558,20 @@ class _SettingsPageState extends State<SettingsPage> {
                     ),
                   ),
                 ),
+              ],
+            ),
+            _section(
+              title: '网络',
+              subtitle: '自定义 User-Agent，留空则使用内置浏览器 UA',
+              children: <Widget>[
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+                  child: _field('User-Agent', _userAgent, hint: '留空使用默认 UA'),
+                ),
+                _saveRow('保存', () async {
+                  await _settings.setCustomUserAgent(_userAgent.text);
+                  _toast('User-Agent 已保存');
+                }),
               ],
             ),
             _section(
@@ -439,6 +769,58 @@ class _SettingsPageState extends State<SettingsPage> {
       ),
     );
   }
+
+  Future<String?> _pickOption(
+    String title,
+    Map<String, String> options,
+    String current,
+  ) {
+    return showDialog<String>(
+      context: context,
+      builder: (BuildContext dialogContext) => SimpleDialog(
+        title: Text(title),
+        children: <Widget>[
+          for (final MapEntry<String, String> item in options.entries)
+            SimpleDialogOption(
+              onPressed: () => Navigator.pop(dialogContext, item.key),
+              child: Row(
+                children: <Widget>[
+                  Icon(
+                    item.key == current
+                        ? Icons.radio_button_checked_rounded
+                        : Icons.radio_button_unchecked_rounded,
+                    size: 18,
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(child: Text(item.value)),
+                ],
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+
+  String _favoriteSortLabel(String value) => switch (value) {
+    'title' => '按书名',
+    'author' => '按作者',
+    'progress' => '按播放进度',
+    _ => '默认顺序',
+  };
+
+  String _fontSizeLabel(String value) => switch (value) {
+    'small' => '小',
+    'large' => '大',
+    _ => '中',
+  };
+
+  String _startupPageLabel(String value) => switch (value) {
+    'sources' => '打开书源页',
+    'favorites' => '打开收藏页',
+    'history' => '打开历史页',
+    'playing' => '打开正在播放',
+    _ => '不自动打开',
+  };
 }
 
 /// 通知权限状态行：未开启时直接申请，申请不到再引导去系统设置。

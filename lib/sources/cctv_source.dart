@@ -59,6 +59,9 @@ class CctvSource extends ContentSource {
   String get name => '央视直播';
 
   @override
+  double get rating => 4.5;
+
+  @override
   String get description => '央视各频道的电视直播，只播声音（纯音频流）。部分时段因版权限制不能播放。';
 
   @override

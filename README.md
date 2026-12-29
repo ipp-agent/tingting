@@ -75,10 +75,13 @@
 
 - 应用本身只是空壳：书源全部从「源仓库」添加（分组列出每个源的能力），不想要随时移除
 - 已添加的书源在首页按组排列；跳转型源（只能去官方页播放的）一律不收录
+- 书源页支持按名称 / 说明筛选与 1–5 列网格切换；源卡片显示评分、热度、含广告与登录状态，并保留搜索与链接导入入口
 - 点进一个书源，导航换成**这个源自己的模块**；支持「一级频道 + 二级分类筛选」，下面的内容跟着选择走，换源就换一套目录
 - 本地音频、WebDAV 也是书源，没有单独的「本地书库」入口
 - 电台是其中一组书源（电台直播）：新闻 / 音乐 / 交通 / 文艺 / 娱乐 / 资讯 六个模块，卡片带 LIVE 角标，点一下直接开播
 - 多源聚合搜索：并发查询所有已启用数据源，按 `book.id` 去重，再按标题 / 作者相关度排序
+- 也可以关闭聚合搜索只查首个已启用源，或开启精确搜索只保留书名 / 作者包含完整关键词的结果
+- 搜索页记录最近 20 条关键词（点击重用、单条删除、一键清空），支持列表 / 表格布局切换
 - 也可以在单个书源内搜索；单源失败不拖垮整页，页面提示是哪几个源不可用并支持重试
 
 **播放**
@@ -93,10 +96,14 @@
 - 后台播放：通知栏与锁屏控制（`just_audio_background` + `audio_service`）
 - 自动连播：一集播完自动进入同书下一集，可在设置里关闭
 - 进度续播：章节级书签，重启后从上次位置继续；倍速同样会被记住
+- 恢复播放时可设后退秒数（0–60 秒）；设置页可开关播放时屏幕常亮、锁屏 / 通知封面、显示播放模式按钮与定时关闭后完全停止服务
+- 播放页「更多」提供书籍简介、搜索当前书籍、添加位置书签、缓存设置与字幕 / 歌词字号；顶栏可一键添加位置书签，音量弹层支持 ±0.2 微调
 
 **收藏与历史**
 
 - 收藏独立成页，历史记录带进度条、剩余时长与当前集，可单条滑动删除或一键清空
+- 收藏支持按默认顺序 / 书名 / 作者 / 播放进度排序、重命名当前分类、剪贴板导出与导入；可设置点击收藏直接开始播放
+- 详情页章节目录支持 1–3 列布局、已下载标记与一键删除本书缓存
 - 进度落盘节流（10s 写盘、2s 通知 UI），暂停或切集时立即落盘，避免杀进程丢进度
 - 历史记录只保存章节 id / 标题 / 时长，不为每集序列化整份目录
 
@@ -120,7 +127,7 @@
 **文稿**
 
 - 导入 SRT / WebVTT / LRC，读取 MP3 内嵌 USLT / SYLT 与 FLAC `LYRICS`
-- 播放页可打开章节文稿，点任意一行跳转播放位置
+- 播放页可打开章节文稿，点任意一行跳转播放位置；文稿与歌词字号支持小 / 中 / 大三档
 - 可选接 OpenAI 兼容接口做远程转写（自己填地址与密钥，不内置任何服务商）
 
 **扩展与同步**
@@ -135,6 +142,9 @@
 
 - 链接导入：粘贴分享文案即可，自动从文本里抽取链接（支持播客与 RSS）
 - 书源开关：关掉的源不再出现在书源列表、搜索与导入里
+- 网络：可自定义请求 User-Agent（留空使用内置浏览器 UA）
+- 启动时自动打开指定页面（书源 / 收藏 / 历史 / 正在播放）
+- 封面：可指定本地默认封面图片、强制所有书籍使用默认封面，并一键清除封面缓存
 - Material 3 主题：跟随系统 / 浅色 / 深色，7 种种子色可换
 - 离线演示模式：不联网也能把界面完整走一遍
 
@@ -356,7 +366,7 @@ class MySource extends ContentSource {
 
 ```bash
 flutter analyze   # 应为 No issues found
-flutter test      # 291 个用例
+flutter test      # 343 个用例
 ```
 
 | 范围 | 文件 | 覆盖内容 |
@@ -366,7 +376,7 @@ flutter test      # 291 个用例
 | 书库 | `library_features_test`、`listening_stats_test` | 收藏 / 历史 / 逐集进度 / 书签、统计聚合、连续打卡、热力图、JSON 往返 |
 | 规则与插件 | `dynamic_source_test`、`presets_test`、`plugin_package_test`、`js_plugin_source_test` | 模板 / JSON 路径 / 正则、presets 合法性、ZIP 路径穿越防护、JS 映射 |
 | 站点源 | `podcast_source_test`、`html_sources_test`、`live_sources_test`、`cms_audio_source_test`、`login_sources_test` | 各站解析、请求头、直播标记、登录态与错误路径 |
-| 存储与同步 | `services_test`、`audio_cache_test`、`cloud_sync_test`、`app_sync_coordinator_test`、`multi_webdav_test`、`smb_source_test`、`multi_local_test`、`custom_radio_test` | 缓存与断点、合并与墓碑、多账号隔离、SMB range 流 |
+| 存储与同步 | `services_test`、`audio_cache_test`、`cloud_sync_test`、`app_sync_coordinator_test`、`multi_webdav_test`、`smb_source_test`、`multi_local_test`、`custom_radio_test`、`parity_features_test` | 缓存与断点、合并与墓碑、多账号隔离、SMB range 流、补齐设置项与收藏导入 |
 | 其他 | `ebook_test`、`transcript_test`、`app_mcp_service_test`、`mcp_server_test`、`shared_file_service_test` | 电子书解析、字幕格式、MCP 工具与鉴权、外部分享导入 |
 | 界面 | `home_navigation_test`、`design_preview_test` | 底栏、抽屉、源切换模块、导入型源、截图渲染 |
 

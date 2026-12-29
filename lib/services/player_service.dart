@@ -248,6 +248,8 @@ class PlayerService extends ChangeNotifier {
   int _notificationSeekStepSeconds;
   bool _audioSourceReady = false;
   int _audioEffectRevision = 0;
+  bool _lockScreenCover = true;
+  bool _sleepStopService = true;
 
   DateTime _lastNotifyAt = DateTime.fromMillisecondsSinceEpoch(0);
   Timer? _notifyTimer;
@@ -756,7 +758,10 @@ class PlayerService extends ChangeNotifier {
     _sleepTimer?.cancel();
     _sleepTimer = null;
     try {
-      if (_canControlEngine) await _player.pause();
+      if (_canControlEngine) {
+        await _player.pause();
+        if (_sleepStopService) await _player.stop();
+      }
     } catch (_) {
       // 即使平台暂停失败，也要清理定时并尝试恢复音量。
     } finally {
@@ -788,6 +793,20 @@ class PlayerService extends ChangeNotifier {
     } catch (_) {
       // 引擎尚未准备好时忽略，下一次 play 会恢复基础音量。
     }
+  }
+
+  /// 锁屏 / 通知栏媒体卡片是否显示封面。
+  bool get lockScreenCover => _lockScreenCover;
+
+  void setLockScreenCover(bool value) {
+    _lockScreenCover = value;
+  }
+
+  /// 定时关闭到点后是否停止播放服务（默认 true），false 表示只暂停。
+  bool get sleepStopService => _sleepStopService;
+
+  void setSleepStopService(bool value) {
+    _sleepStopService = value;
   }
 
   String get sleepRemainingText {
@@ -910,7 +929,7 @@ class PlayerService extends ChangeNotifier {
   );
 
   Uri? _artUri(String coverUrl) {
-    if (coverUrl.isEmpty) return null;
+    if (!_lockScreenCover || coverUrl.isEmpty) return null;
     final Uri? uri = Uri.tryParse(coverUrl);
     if (uri == null || !uri.hasScheme) return null;
     if (uri.scheme != 'http' && uri.scheme != 'https') return null;

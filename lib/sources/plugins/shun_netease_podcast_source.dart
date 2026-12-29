@@ -233,7 +233,7 @@ class ShunNeteasePodcastSource extends ContentSource {
       uri,
       extraHeaders: <String, String>{
         'Referer': '$_site/',
-        'User-Agent': AppHttpClient.userAgent,
+        'User-Agent': AppHttpClient.effectiveUserAgent,
       },
     );
     final int code = _integer(response['code'], fallback: 200);

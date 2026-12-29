@@ -368,6 +368,9 @@ class NianYinSource extends CmsAudioSource {
   String get name => '念音网';
 
   @override
+  double get rating => 3.5;
+
+  @override
   String get description => '念音听书网的有声小说、评书、相声小品等；部分内容需要会员，个别集的音频已下架。';
 }
 
@@ -380,6 +383,9 @@ class YouTingSource extends CmsAudioSource {
 
   @override
   String get name => '有听网';
+
+  @override
+  double get rating => 3.5;
 
   @override
   String get description => '有听网的有声小说、评书、相声小品等；部分内容需要会员，个别集的音频已下架。';

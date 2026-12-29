@@ -28,6 +28,9 @@ class PodcastSource extends ContentSource {
   String get name => '播客搜索';
 
   @override
+  double get rating => 4.5;
+
+  @override
   String get description => '基于 Apple 公开播客目录 + RSS，创作者主动公开的内容。';
 
   @override

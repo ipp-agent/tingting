@@ -730,6 +730,46 @@ class LibraryStore extends ChangeNotifier {
     return List<Bookmark>.unmodifiable(items);
   }
 
+  /// 把收藏中属于 [from] 分类的书统一改名为 [to]。返回受影响的书籍数量。
+  int renameFavoriteCategory(String from, String to) {
+    final String source = from.trim();
+    final String target = to.trim();
+    if (target.isEmpty || source == target) return 0;
+    int changed = 0;
+    _favorites = _favorites.map((Book book) {
+      final String category = book.category.trim();
+      final String effective = category.isEmpty ? '未分类' : category;
+      if (effective != source) return book;
+      changed += 1;
+      final Book updated = book.copyWith(category: target);
+      _metadata[book.id] = _snapshot(updated);
+      _favoriteUpdatedAt[book.id] = _newRecordTime('favorites', book.id);
+      return _snapshot(updated);
+    }).toList();
+    if (changed == 0) return 0;
+    _persistFavorites();
+    _persistMetadata();
+    notifyListeners();
+    return changed;
+  }
+
+  /// 合并导入的收藏（按书籍 id 去重），返回新增数量。
+  int importFavorites(List<Book> books) {
+    final Set<String> existing = _favorites.map((Book book) => book.id).toSet();
+    final List<Book> incoming = <Book>[];
+    for (final Book book in books) {
+      if (book.id.isEmpty || existing.contains(book.id)) continue;
+      existing.add(book.id);
+      incoming.add(_snapshot(applyMetadata(book)));
+      _favoriteUpdatedAt[book.id] = _newRecordTime('favorites', book.id);
+    }
+    if (incoming.isEmpty) return 0;
+    _favorites = <Book>[...incoming, ..._favorites];
+    _persistFavorites();
+    notifyListeners();
+    return incoming.length;
+  }
+
   /// 保存用户在详情页编辑的书籍信息，同时更新收藏和历史中的书本快照。
   ///
   /// 可直接传入已经 [Book.copyWith] 过的 [book]，也可用命名参数只覆盖少数字段。

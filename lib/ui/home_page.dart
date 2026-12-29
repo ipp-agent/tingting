@@ -1,6 +1,8 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../services/app_controller.dart';
 import 'app_drawer.dart';
+import 'app_scope.dart';
 import 'favorites_page.dart';
 import 'history_page.dart';
 import 'player_page.dart';
@@ -19,12 +21,43 @@ class HomePage extends StatefulWidget {
 
 class _HomePageState extends State<HomePage> {
   int _index = 0;
+  bool _startupHandled = false;
 
   static const List<Widget> _pages = <Widget>[
     SourcesPage(),
     FavoritesPage(),
     HistoryPage(),
   ];
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_startupHandled) return;
+    _startupHandled = true;
+    final AppController? app = context
+        .dependOnInheritedWidgetOfExactType<AppScope>()
+        ?.notifier;
+    final String startup = app?.settings.startupPage ?? 'off';
+    if (startup == 'off') return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      switch (startup) {
+        case 'favorites':
+          setState(() => _index = 1);
+        case 'history':
+          setState(() => _index = 2);
+        case 'playing':
+          Navigator.push(
+            context,
+            MaterialPageRoute<void>(
+              builder: (BuildContext context) => const PlayerPage(),
+            ),
+          );
+        default:
+          break;
+      }
+    });
+  }
 
   @override
   Widget build(BuildContext context) {

@@ -184,6 +184,78 @@ class _BookDetailPageState extends State<BookDetailPage> {
         .showSnackBar(const SnackBar(content: Text('书签已保存')));
   }
 
+  Future<void> _pickChapterColumns(int current) async {
+    final int? picked = await showModalBottomSheet<int>(
+      context: context,
+      showDragHandle: true,
+      builder: (BuildContext sheetContext) {
+        final ThemeData theme = Theme.of(sheetContext);
+        return SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(20, 0, 20, 24),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: <Widget>[
+                Text('章节列数', style: theme.textTheme.titleLarge),
+                const SizedBox(height: 4),
+                Text(
+                  '目录每行显示几集，选择会自动保存',
+                  style: theme.textTheme.bodySmall!.copyWith(
+                    color: theme.colorScheme.onSurfaceVariant,
+                  ),
+                ),
+                const SizedBox(height: 16),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: <Widget>[
+                    for (int columns = 1; columns <= 3; columns++)
+                      ChoicePill(
+                        label: '$columns 列',
+                        selected: columns == current,
+                        onTap: () => Navigator.pop(sheetContext, columns),
+                      ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+    if (picked != null && mounted) {
+      await AppScope.of(context).settings.setChapterColumns(picked);
+    }
+  }
+
+  Future<void> _removeBookCache() async {
+    final app = AppScope.of(context);
+    final bool? confirmed = await showDialog<bool>(
+      context: context,
+      builder: (BuildContext dialogContext) => AlertDialog(
+        title: const Text('删除本书所有缓存？'),
+        content: Text('会删除《${_book.title}》已下载的全部音频，下次播放需要重新联网。'),
+        actions: <Widget>[
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext),
+            child: const Text('取消'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, true),
+            child: const Text('删除'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+    await app.cache.removeBook(_book.id);
+    if (!mounted) return;
+    setState(() {});
+    ScaffoldMessenger.of(context)
+        .showSnackBar(const SnackBar(content: Text('已删除本书的缓存')));
+  }
+
   void _locateResume() {
     final Chapter? resume = _resumeChapter;
     if (resume == null) return;
@@ -352,6 +424,24 @@ class _BookDetailPageState extends State<BookDetailPage> {
                       mainAxisSize: MainAxisSize.min,
                       children: <Widget>[
                         TonalIconButton(
+                          icon: Icons.grid_view_rounded,
+                          tooltip: '章节列数（当前 ${app.settings.chapterColumns} 列）',
+                          size: 38,
+                          onPressed: () =>
+                              _pickChapterColumns(app.settings.chapterColumns),
+                        ),
+                        const SizedBox(width: 6),
+                        TonalIconButton(
+                          icon: Icons.delete_sweep_outlined,
+                          tooltip: '删除本书缓存',
+                          size: 38,
+                          onPressed:
+                              app.cache.cachedChapterIds(_book.id).isEmpty
+                              ? null
+                              : _removeBookCache,
+                        ),
+                        const SizedBox(width: 6),
+                        TonalIconButton(
                           icon: Icons.swap_vert_rounded,
                           tooltip: _descending ? '切换为正序' : '切换为倒序',
                           size: 38,
@@ -428,7 +518,7 @@ class _BookDetailPageState extends State<BookDetailPage> {
                 ),
               ),
             )
-          else
+          else if (app.settings.chapterColumns <= 1)
             SliverPadding(
               padding: const EdgeInsets.fromLTRB(
                 AppTheme.gutter,
@@ -440,6 +530,31 @@ class _BookDetailPageState extends State<BookDetailPage> {
                 delegate: SliverChildBuilderDelegate(
                   (BuildContext context, int index) =>
                       _chapterRow(context, visibleChapters[index]),
+                  childCount: visibleChapters.length,
+                ),
+              ),
+            )
+          else
+            SliverPadding(
+              padding: const EdgeInsets.fromLTRB(
+                AppTheme.gutter,
+                0,
+                AppTheme.gutter,
+                32,
+              ),
+              sliver: SliverGrid(
+                gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                  crossAxisCount: app.settings.chapterColumns,
+                  mainAxisExtent: app.settings.chapterColumns == 2 ? 78 : 88,
+                  crossAxisSpacing: 8,
+                  mainAxisSpacing: 8,
+                ),
+                delegate: SliverChildBuilderDelegate(
+                  (BuildContext context, int index) => _chapterTile(
+                    context,
+                    visibleChapters[index],
+                    app.settings.chapterColumns,
+                  ),
                   childCount: visibleChapters.length,
                 ),
               ),
@@ -550,6 +665,7 @@ class _BookDetailPageState extends State<BookDetailPage> {
     );
     final bool playing = _playingChapterId == chapter.id;
     final bool current = entry != null && entry.chapterId == chapter.id;
+    final bool cached = AppScope.of(context).cache.has(_book.id, chapter.id);
     final Duration position = chapterProgress?.position ?? Duration.zero;
     final double? progress = chapterProgress?.progress;
     final String resumeText = position > Duration.zero
@@ -630,6 +746,14 @@ class _BookDetailPageState extends State<BookDetailPage> {
                     ],
                   ),
                 ),
+                if (cached) ...<Widget>[
+                  const SizedBox(width: 6),
+                  Icon(
+                    Icons.download_done_rounded,
+                    size: 18,
+                    color: scheme.primary,
+                  ),
+                ],
                 const SizedBox(width: 8),
                 Icon(
                   current ? Icons.graphic_eq_rounded : Icons.play_arrow_rounded,
@@ -638,6 +762,104 @@ class _BookDetailPageState extends State<BookDetailPage> {
                 ),
               ],
             ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  /// 多列目录用的紧凑章节卡片。
+  Widget _chapterTile(
+    BuildContext context,
+    MapEntry<int, Chapter> item,
+    int columns,
+  ) {
+    final ThemeData theme = Theme.of(context);
+    final ColorScheme scheme = theme.colorScheme;
+    final Chapter chapter = item.value;
+    final LibraryStore library = AppScope.of(context).library;
+    final LibraryEntry? entry = library.entryFor(_book.id);
+    final ChapterProgress? chapterProgress = library.chapterProgress(
+      _book.id,
+      chapter.id,
+    );
+    final bool playing = _playingChapterId == chapter.id;
+    final bool current = entry != null && entry.chapterId == chapter.id;
+    final bool cached = AppScope.of(context).cache.has(_book.id, chapter.id);
+    final Duration position = chapterProgress?.position ?? Duration.zero;
+    final double? progress = chapterProgress?.progress;
+    final String meta =
+        '${TextUtils.formatDuration(chapter.duration)}'
+        '${progress == null || position == Duration.zero ? '' : ' · ${(progress * 100).round()}%'}';
+
+    return Material(
+      color: current
+          ? scheme.primaryContainer.withValues(alpha: 0.5)
+          : AppTheme.containerLowOf(scheme),
+      borderRadius: BorderRadius.circular(AppTheme.rMd),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: () => _play(chapter),
+        child: Padding(
+          padding: EdgeInsets.all(columns >= 3 ? 8 : 10),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: <Widget>[
+              Row(
+                children: <Widget>[
+                  if (playing)
+                    SizedBox(
+                      width: 14,
+                      height: 14,
+                      child: CircularProgressIndicator(
+                        strokeWidth: 2,
+                        color: scheme.primary,
+                      ),
+                    )
+                  else
+                    Text(
+                      '${item.key + 1}',
+                      style: theme.textTheme.labelSmall!.copyWith(
+                        color: current
+                            ? scheme.primary
+                            : scheme.onSurfaceVariant,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  const SizedBox(width: 6),
+                  Expanded(
+                    child: Text(
+                      chapter.title,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: theme.textTheme.labelMedium!.copyWith(
+                        color: current ? scheme.primary : scheme.onSurface,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ),
+                  if (cached)
+                    Icon(
+                      Icons.download_done_rounded,
+                      size: 14,
+                      color: scheme.primary,
+                    ),
+                ],
+              ),
+              const SizedBox(height: 6),
+              Text(
+                meta,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: theme.textTheme.labelSmall!.copyWith(
+                  color: scheme.onSurfaceVariant,
+                ),
+              ),
+              if (progress != null && position > Duration.zero) ...<Widget>[
+                const Spacer(),
+                ProgressLine(value: progress, height: 2),
+              ],
+            ],
           ),
         ),
       ),

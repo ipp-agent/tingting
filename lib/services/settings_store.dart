@@ -43,6 +43,43 @@ class SettingsStore extends ChangeNotifier {
   static const String _kAudioEffect = 'audio_effect';
   static const String _kPlayerAppearance = 'player_appearance';
   static const String _kNotificationLayout = 'notification_layout';
+  static const String _kSourceColumns = 'source_columns';
+  static const String _kChapterColumns = 'chapter_columns';
+  static const String _kShowPlaybackMode = 'show_playback_mode';
+  static const String _kResumeRewindSeconds = 'resume_rewind_seconds';
+  static const String _kCustomUserAgent = 'custom_user_agent';
+  static const String _kKeepAwake = 'keep_awake_while_playing';
+  static const String _kSleepStopService = 'sleep_stop_service';
+  static const String _kStartupPage = 'startup_page';
+  static const String _kAggregateSearch = 'aggregate_search';
+  static const String _kExactSearch = 'exact_search';
+  static const String _kSearchHistory = 'search_history';
+  static const String _kLockScreenCover = 'lock_screen_cover';
+  static const String _kForceDefaultCover = 'force_default_cover';
+  static const String _kDefaultCoverPath = 'default_cover_path';
+  static const String _kTranscriptFontSize = 'transcript_font_size';
+  static const String _kFavoriteSort = 'favorite_sort';
+  static const String _kFavoriteDirectPlay = 'favorite_direct_play';
+
+  static const Set<String> transcriptFontSizes = <String>{
+    'small',
+    'medium',
+    'large',
+  };
+  static const Set<String> startupPages = <String>{
+    'off',
+    'sources',
+    'favorites',
+    'history',
+    'playing',
+  };
+  static const Set<String> favoriteSorts = <String>{
+    'recent',
+    'title',
+    'author',
+    'progress',
+  };
+  static const int searchHistoryLimit = 20;
 
   static const Set<String> audioEffectIds = <String>{
     'standard',
@@ -111,6 +148,57 @@ class SettingsStore extends ChangeNotifier {
   /// default / audiobook / chapter。
   late String notificationLayout;
 
+  /// 书源列表的列数（1–5 列）。
+  late int sourceColumns;
+
+  /// 详情页章节目录的列数（1–3 列）。
+  late int chapterColumns;
+
+  /// 是否在播放页显示「播放模式」快捷按钮。
+  late bool showPlaybackMode;
+
+  /// 恢复播放时后退几秒（0 表示原位继续）。
+  late int resumeRewindSeconds;
+
+  /// 自定义 UA；为空时使用内置浏览器 UA。
+  late String customUserAgent;
+
+  /// 播放时是否保持 CPU 唤醒。
+  late bool keepAwakeWhilePlaying;
+
+  /// 定时关闭到点后是否完全退出播放服务（false 表示仅暂停）。
+  late bool sleepStopService;
+
+  /// 启动时自动打开的页面：off / sources / favorites / history / playing。
+  late String startupPage;
+
+  /// 打开「搜索」时是否跨全部已启用源聚合查询。
+  late bool aggregateSearch;
+
+  /// 搜索结果是否要求标题或作者完整包含关键词。
+  late bool exactSearch;
+
+  /// 最近搜索记录（最新在前）。
+  late List<String> searchHistory;
+
+  /// 锁屏 / 通知栏媒体卡片是否显示封面。
+  late bool lockScreenCover;
+
+  /// 是否强制所有书籍使用默认封面。
+  late bool forceDefaultCover;
+
+  /// 默认封面图片路径（空表示使用内置占位封面）。
+  late String defaultCoverPath;
+
+  /// 文稿字号：small / medium / large。
+  late String transcriptFontSize;
+
+  /// 收藏排序：recent / title / author / progress。
+  late String favoriteSort;
+
+  /// 点击收藏条目时是否直接开始播放（false 表示先进入详情页）。
+  late bool favoriteDirectPlay;
+
   final Map<String, PlaybackMode> _playbackModes = <String, PlaybackMode>{};
   final Map<String, double> _bookSpeeds = <String, double>{};
   final Map<String, double> _bookVolumes = <String, double>{};
@@ -145,8 +233,48 @@ class SettingsStore extends ChangeNotifier {
     notificationLayout = normalizeNotificationLayout(
       _prefs.getString(_kNotificationLayout),
     );
+    sourceColumns = (_prefs.getInt(_kSourceColumns) ?? 1).clamp(1, 5);
+    chapterColumns = (_prefs.getInt(_kChapterColumns) ?? 1).clamp(1, 3);
+    showPlaybackMode = _prefs.getBool(_kShowPlaybackMode) ?? true;
+    resumeRewindSeconds = (_prefs.getInt(_kResumeRewindSeconds) ?? 0).clamp(
+      0,
+      60,
+    );
+    customUserAgent = _prefs.getString(_kCustomUserAgent) ?? '';
+    keepAwakeWhilePlaying = _prefs.getBool(_kKeepAwake) ?? true;
+    sleepStopService = _prefs.getBool(_kSleepStopService) ?? true;
+    startupPage = normalizeStartupPage(_prefs.getString(_kStartupPage));
+    aggregateSearch = _prefs.getBool(_kAggregateSearch) ?? true;
+    exactSearch = _prefs.getBool(_kExactSearch) ?? false;
+    searchHistory = _decodeList(_prefs.getString(_kSearchHistory))
+        .take(searchHistoryLimit)
+        .toList();
+    lockScreenCover = _prefs.getBool(_kLockScreenCover) ?? true;
+    forceDefaultCover = _prefs.getBool(_kForceDefaultCover) ?? false;
+    defaultCoverPath = _prefs.getString(_kDefaultCoverPath) ?? '';
+    transcriptFontSize = normalizeTranscriptFontSize(
+      _prefs.getString(_kTranscriptFontSize),
+    );
+    favoriteSort = normalizeFavoriteSort(_prefs.getString(_kFavoriteSort));
+    favoriteDirectPlay = _prefs.getBool(_kFavoriteDirectPlay) ?? false;
     _loadBookPlayback();
   }
+
+  static String normalizeStartupPage(String? value) =>
+      startupPages.contains(value) ? value! : 'off';
+
+  static String normalizeTranscriptFontSize(String? value) =>
+      transcriptFontSizes.contains(value) ? value! : 'medium';
+
+  /// 文稿字号倍率，供播放页的文稿视图直接使用。
+  double get transcriptTextScale => switch (transcriptFontSize) {
+    'small' => 0.875,
+    'large' => 1.25,
+    _ => 1.0,
+  };
+
+  static String normalizeFavoriteSort(String? value) =>
+      favoriteSorts.contains(value) ? value! : 'recent';
 
   static String normalizeAudioEffect(String? value) =>
       audioEffectIds.contains(value) ? value! : 'standard';
@@ -483,6 +611,164 @@ class SettingsStore extends ChangeNotifier {
     autoPlayNext = value;
     await _prefs.setBool(_kAutoPlayNext, value);
     notifyListeners();
+  }
+
+  Future<void> setSourceColumns(int value) async {
+    final int normalized = value.clamp(1, 5);
+    if (sourceColumns == normalized) return;
+    sourceColumns = normalized;
+    await _prefs.setInt(_kSourceColumns, normalized);
+    notifyListeners();
+  }
+
+  Future<void> setChapterColumns(int value) async {
+    final int normalized = value.clamp(1, 3);
+    if (chapterColumns == normalized) return;
+    chapterColumns = normalized;
+    await _prefs.setInt(_kChapterColumns, normalized);
+    notifyListeners();
+  }
+
+  Future<void> setShowPlaybackMode(bool value) async {
+    if (showPlaybackMode == value) return;
+    showPlaybackMode = value;
+    await _prefs.setBool(_kShowPlaybackMode, value);
+    notifyListeners();
+  }
+
+  Future<void> setResumeRewindSeconds(int value) async {
+    final int normalized = value.clamp(0, 60);
+    if (resumeRewindSeconds == normalized) return;
+    resumeRewindSeconds = normalized;
+    await _prefs.setInt(_kResumeRewindSeconds, normalized);
+    notifyListeners();
+  }
+
+  Future<void> setCustomUserAgent(String value) async {
+    final String normalized = value.trim();
+    if (customUserAgent == normalized) return;
+    customUserAgent = normalized;
+    await _prefs.setString(_kCustomUserAgent, normalized);
+    notifyListeners();
+  }
+
+  Future<void> setKeepAwakeWhilePlaying(bool value) async {
+    if (keepAwakeWhilePlaying == value) return;
+    keepAwakeWhilePlaying = value;
+    await _prefs.setBool(_kKeepAwake, value);
+    notifyListeners();
+  }
+
+  Future<void> setSleepStopService(bool value) async {
+    if (sleepStopService == value) return;
+    sleepStopService = value;
+    await _prefs.setBool(_kSleepStopService, value);
+    notifyListeners();
+  }
+
+  Future<void> setStartupPage(String value) async {
+    final String normalized = normalizeStartupPage(value);
+    if (startupPage == normalized) return;
+    startupPage = normalized;
+    await _prefs.setString(_kStartupPage, normalized);
+    notifyListeners();
+  }
+
+  Future<void> setAggregateSearch(bool value) async {
+    if (aggregateSearch == value) return;
+    aggregateSearch = value;
+    await _prefs.setBool(_kAggregateSearch, value);
+    notifyListeners();
+  }
+
+  Future<void> setExactSearch(bool value) async {
+    if (exactSearch == value) return;
+    exactSearch = value;
+    await _prefs.setBool(_kExactSearch, value);
+    notifyListeners();
+  }
+
+  /// 记录一次搜索，重复的关键词提到最前，只保留最近 20 条。
+  Future<void> addSearchHistory(String keyword) async {
+    final String value = keyword.trim();
+    if (value.isEmpty) return;
+    final List<String> next = <String>[
+      value,
+      ...searchHistory.where((String item) => item != value),
+    ].take(searchHistoryLimit).toList();
+    if (_sameList(searchHistory, next)) return;
+    searchHistory = next;
+    await _prefs.setString(_kSearchHistory, jsonEncode(next));
+    notifyListeners();
+  }
+
+  Future<void> removeSearchHistory(String keyword) async {
+    if (!searchHistory.contains(keyword)) return;
+    searchHistory = searchHistory
+        .where((String item) => item != keyword)
+        .toList();
+    await _prefs.setString(_kSearchHistory, jsonEncode(searchHistory));
+    notifyListeners();
+  }
+
+  Future<void> clearSearchHistory() async {
+    if (searchHistory.isEmpty) return;
+    searchHistory = <String>[];
+    await _prefs.setString(_kSearchHistory, jsonEncode(searchHistory));
+    notifyListeners();
+  }
+
+  Future<void> setLockScreenCover(bool value) async {
+    if (lockScreenCover == value) return;
+    lockScreenCover = value;
+    await _prefs.setBool(_kLockScreenCover, value);
+    notifyListeners();
+  }
+
+  Future<void> setForceDefaultCover(bool value) async {
+    if (forceDefaultCover == value) return;
+    forceDefaultCover = value;
+    await _prefs.setBool(_kForceDefaultCover, value);
+    notifyListeners();
+  }
+
+  Future<void> setDefaultCoverPath(String value) async {
+    final String normalized = value.trim();
+    if (defaultCoverPath == normalized) return;
+    defaultCoverPath = normalized;
+    await _prefs.setString(_kDefaultCoverPath, normalized);
+    notifyListeners();
+  }
+
+  Future<void> setTranscriptFontSize(String value) async {
+    final String normalized = normalizeTranscriptFontSize(value);
+    if (transcriptFontSize == normalized) return;
+    transcriptFontSize = normalized;
+    await _prefs.setString(_kTranscriptFontSize, normalized);
+    notifyListeners();
+  }
+
+  Future<void> setFavoriteSort(String value) async {
+    final String normalized = normalizeFavoriteSort(value);
+    if (favoriteSort == normalized) return;
+    favoriteSort = normalized;
+    await _prefs.setString(_kFavoriteSort, normalized);
+    notifyListeners();
+  }
+
+  Future<void> setFavoriteDirectPlay(bool value) async {
+    if (favoriteDirectPlay == value) return;
+    favoriteDirectPlay = value;
+    await _prefs.setBool(_kFavoriteDirectPlay, value);
+    notifyListeners();
+  }
+
+  static bool _sameList(List<String> a, List<String> b) {
+    if (a.length != b.length) return false;
+    for (int i = 0; i < a.length; i++) {
+      if (a[i] != b[i]) return false;
+    }
+    return true;
   }
 
   Future<void> addCustomFeed(String url) async {

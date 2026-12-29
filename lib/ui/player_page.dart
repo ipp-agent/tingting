@@ -12,6 +12,7 @@ import '../services/transcript_service.dart';
 import 'app_scope.dart';
 import 'cache_page.dart';
 import 'launch_utils.dart';
+import 'search_page.dart';
 import 'transcript_page.dart';
 import 'theme.dart';
 import 'widgets.dart';
@@ -181,6 +182,73 @@ class PlayerPage extends StatelessWidget {
     }
   }
 
+  /// 把当前位置存成书签，备注可选。
+  Future<void> _addBookmark(BuildContext context) async {
+    final AppController app = AppScope.of(context);
+    final Book? book = app.player.book;
+    final Chapter? chapter = app.player.chapter;
+    if (book == null || chapter == null) return;
+    final Duration position = app.player.position;
+    final TextEditingController controller = TextEditingController();
+    final String? note = await showDialog<String>(
+      context: context,
+      builder: (BuildContext dialogContext) => AlertDialog(
+        title: const Text('添加位置书签'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: <Widget>[
+            Text(
+              '${chapter.title} · ${TextUtils.formatDuration(position)}',
+              style: Theme.of(dialogContext).textTheme.bodySmall,
+            ),
+            const SizedBox(height: 12),
+            TextField(
+              controller: controller,
+              autofocus: true,
+              decoration: const InputDecoration(labelText: '备注（可选）'),
+            ),
+          ],
+        ),
+        actions: <Widget>[
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext),
+            child: const Text('取消'),
+          ),
+          TextButton(
+            onPressed: () =>
+                Navigator.pop(dialogContext, controller.text.trim()),
+            child: const Text('保存'),
+          ),
+        ],
+      ),
+    );
+    controller.dispose();
+    if (note == null) return;
+    app.library.addBookmark(book, chapter, position, note: note);
+    if (!context.mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          '已添加书签：${chapter.title} ${TextUtils.formatDuration(position)}',
+        ),
+      ),
+    );
+  }
+
+  /// 用当前书名搜索其它书源，便于找到同一本书换个源继续听。
+  Future<void> _searchCurrentBook(BuildContext context) async {
+    final Book? book = AppScope.of(context).player.book;
+    if (book == null) return;
+    await Navigator.push(
+      context,
+      MaterialPageRoute<void>(
+        builder: (BuildContext context) =>
+            SearchPage(initialKeyword: book.title, title: '搜索当前书籍'),
+      ),
+    );
+  }
+
   Future<void> _openTranscript(BuildContext context) async {
     final AppController app = AppScope.of(context);
     final Book? book = app.player.book;
@@ -228,6 +296,7 @@ class PlayerPage extends StatelessWidget {
             chapterTitle: chapter.title,
             positionListenable: position,
             onSeek: app.player.seek,
+            textScale: app.settings.transcriptTextScale,
           ),
         ),
       );
@@ -274,7 +343,10 @@ class PlayerPage extends StatelessWidget {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: <Widget>[
-                      Text('缓存', style: Theme.of(context).textTheme.titleLarge),
+                      Text(
+                        '缓存设置',
+                        style: Theme.of(context).textTheme.titleLarge,
+                      ),
                       const SizedBox(height: 4),
                       Text(
                         missing == 0
@@ -660,6 +732,16 @@ class PlayerPage extends StatelessWidget {
                 : player.setSleepAfterChapters,
             onFavorite: () => app.toggleFavorite(book),
             favorite: app.library.isFavorite(book.id),
+            showPlaybackMode: app.settings.showPlaybackMode,
+            onShowPlaybackModeChanged: (bool value) {
+              unawaited(app.settings.setShowPlaybackMode(value));
+            },
+            onAddBookmark: () => _addBookmark(context),
+            onSearchBook: () => _searchCurrentBook(context),
+            transcriptFontSize: app.settings.transcriptFontSize,
+            onTranscriptFontSizeChanged: (String value) {
+              unawaited(app.settings.setTranscriptFontSize(value));
+            },
           ),
         );
       },
@@ -729,6 +811,12 @@ class PlayerView extends StatelessWidget {
     this.onSleepCurrentChapter,
     this.onSleepChapterCount,
     this.onFavorite,
+    this.showPlaybackMode = true,
+    this.onShowPlaybackModeChanged,
+    this.onAddBookmark,
+    this.onSearchBook,
+    this.transcriptFontSize = 'medium',
+    this.onTranscriptFontSizeChanged,
     this.buffering = false,
   });
 
@@ -793,6 +881,18 @@ class PlayerView extends StatelessWidget {
   final VoidCallback? onSleepCurrentChapter;
   final ValueChanged<int>? onSleepChapterCount;
   final VoidCallback? onFavorite;
+
+  /// 是否在快捷栏显示播放模式按钮；关闭后只能从详情页等入口切换。
+  final bool showPlaybackMode;
+  final ValueChanged<bool>? onShowPlaybackModeChanged;
+
+  /// 顶栏与「更多」里的书签、搜索当前书籍入口。
+  final VoidCallback? onAddBookmark;
+  final VoidCallback? onSearchBook;
+
+  /// 字幕与歌词的字号档位：small / medium / large。
+  final String transcriptFontSize;
+  final ValueChanged<String>? onTranscriptFontSizeChanged;
 
   @override
   Widget build(BuildContext context) {
@@ -1185,6 +1285,12 @@ class PlayerView extends StatelessWidget {
             ],
           ),
         ),
+        if (onAddBookmark != null)
+          IconButton(
+            icon: const Icon(Icons.bookmark_add_outlined, size: 23),
+            tooltip: '添加位置书签',
+            onPressed: onAddBookmark,
+          ),
         if (onFavorite != null)
           IconButton(
             icon: Icon(
@@ -1331,7 +1437,7 @@ class PlayerView extends StatelessWidget {
   /// 快捷按钮：一行五个等宽格子，只放最常用的开关，其余都收进「更多」。
   Widget _secondaryActions(BuildContext context, {bool compact = false}) {
     final List<Widget> tiles = <Widget>[
-      if (!compact && onPlaybackMode != null)
+      if (!compact && onPlaybackMode != null && showPlaybackMode)
         _actionTile(
           context,
           icon: switch (playbackMode) {
@@ -1421,6 +1527,12 @@ class PlayerView extends StatelessWidget {
     _ => '默认',
   };
 
+  String _fontSizeLabel(String value) => switch (value) {
+    'small' => '小',
+    'large' => '大',
+    _ => '中',
+  };
+
   /// 等宽格子的快捷按钮：图标在上、短文案在下，保证一行排满且不挤压。
   Widget _actionTile(
     BuildContext context, {
@@ -1504,6 +1616,27 @@ class PlayerView extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: <Widget>[
                   _sheetSection(theme, '播放'),
+                  if (book.description.trim().isNotEmpty)
+                    ListTile(
+                      leading: const Icon(Icons.info_outline_rounded),
+                      title: const Text('简介'),
+                      subtitle: const Text('查看书籍简介'),
+                      onTap: () => open(() => _showIntroSheet(context)),
+                    ),
+                  if (onSearchBook != null)
+                    ListTile(
+                      leading: const Icon(Icons.manage_search_rounded),
+                      title: const Text('搜索当前书籍'),
+                      subtitle: const Text('用书名搜索其它数据源'),
+                      onTap: () => open(onSearchBook!),
+                    ),
+                  if (onAddBookmark != null)
+                    ListTile(
+                      leading: const Icon(Icons.bookmark_add_outlined),
+                      title: const Text('添加位置书签'),
+                      subtitle: const Text('把当前进度存成书签'),
+                      onTap: () => open(onAddBookmark!),
+                    ),
                   if (onQueue != null)
                     ListTile(
                       leading: const Icon(Icons.queue_music_rounded),
@@ -1537,6 +1670,15 @@ class PlayerView extends StatelessWidget {
                       value: skipSilence,
                       onChanged: (bool value) => onSkipSilence!.call(value),
                     ),
+                  SwitchListTile(
+                    secondary: const Icon(Icons.swap_horiz_rounded),
+                    title: const Text('显示播放模式'),
+                    subtitle: const Text('在快捷栏显示顺序 / 单曲 / 列表按钮'),
+                    value: showPlaybackMode,
+                    onChanged: onShowPlaybackModeChanged == null
+                        ? null
+                        : (bool value) => onShowPlaybackModeChanged!(value),
+                  ),
                   _sheetSection(theme, '声音'),
                   if (onVolume != null)
                     ListTile(
@@ -1579,10 +1721,19 @@ class PlayerView extends StatelessWidget {
                       subtitle: const Text('跟随播放、搜索、跳转或导入字幕'),
                       onTap: () => open(onOpenTranscript!),
                     ),
+                  ListTile(
+                    leading: const Icon(Icons.text_fields_rounded),
+                    title: const Text('字幕与歌词设置'),
+                    subtitle: Text(
+                      '文稿字号：${_fontSizeLabel(transcriptFontSize)}',
+                    ),
+                    onTap: () =>
+                        open(() => _showTranscriptSettingsSheet(context)),
+                  ),
                   if (onCache != null && !live)
                     ListTile(
                       leading: const Icon(Icons.download_done_rounded),
-                      title: const Text('缓存'),
+                      title: const Text('缓存设置'),
                       subtitle: const Text('选择要缓存到本地的集数'),
                       onTap: () => open(onCache!),
                     ),
@@ -1786,6 +1937,92 @@ class PlayerView extends StatelessWidget {
     if (picked != null) onNotificationLayout?.call(picked);
   }
 
+  /// 书籍简介弹层：长文本可滚动、可选中复制。
+  Future<void> _showIntroSheet(BuildContext context) async {
+    await showModalBottomSheet<void>(
+      context: context,
+      showDragHandle: true,
+      isScrollControlled: true,
+      builder: (BuildContext sheetContext) {
+        final ThemeData theme = Theme.of(sheetContext);
+        return SafeArea(
+          child: ConstrainedBox(
+            constraints: BoxConstraints(
+              maxHeight: MediaQuery.of(sheetContext).size.height * 0.7,
+            ),
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.fromLTRB(20, 0, 20, 24),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: <Widget>[
+                  Text('简介', style: theme.textTheme.titleLarge),
+                  const SizedBox(height: 4),
+                  Text(
+                    book.title,
+                    style: theme.textTheme.bodySmall!.copyWith(
+                      color: theme.colorScheme.onSurfaceVariant,
+                    ),
+                  ),
+                  const SizedBox(height: 14),
+                  SelectableText(
+                    book.description.trim(),
+                    style: theme.textTheme.bodyMedium!.copyWith(height: 1.7),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        );
+      },
+    );
+  }
+
+  /// 字幕与歌词设置：目前提供文稿字号三档。
+  Future<void> _showTranscriptSettingsSheet(BuildContext context) async {
+    String current = transcriptFontSize;
+    final String? picked = await showModalBottomSheet<String>(
+      context: context,
+      builder: (BuildContext sheetContext) => StatefulBuilder(
+        builder: (BuildContext context, StateSetter setSheetState) =>
+            _SheetScaffold(
+              title: '字幕与歌词',
+              subtitle: '调整章节文稿与歌词的字号',
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: <Widget>[
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: <Widget>[
+                      for (final MapEntry<String, String> item
+                          in const <String, String>{
+                            'small': '小',
+                            'medium': '中',
+                            'large': '大',
+                          }.entries)
+                        ChoicePill(
+                          label: item.value,
+                          selected: current == item.key,
+                          onTap: () => setSheetState(() => current = item.key),
+                        ),
+                    ],
+                  ),
+                  const SizedBox(height: 16),
+                  PrimaryButton(
+                    label: '使用${_fontSizeLabel(current)}字号',
+                    expanded: true,
+                    onPressed: () => Navigator.pop(sheetContext, current),
+                  ),
+                ],
+              ),
+            ),
+      ),
+    );
+    if (picked != null) onTranscriptFontSizeChanged?.call(picked);
+  }
+
   Future<void> _showVolumeSheet(BuildContext context) async {
     double value = volume.clamp(0.0, 5.0);
     final double? picked = await showModalBottomSheet<double>(
@@ -1808,6 +2045,25 @@ class PlayerView extends StatelessWidget {
                 Text(
                   value.toStringAsFixed(1),
                   style: Theme.of(context).textTheme.titleLarge,
+                ),
+                const SizedBox(height: 8),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: <Widget>[
+                    TonalButton(
+                      label: '音量 −',
+                      onPressed: () => setSheetState(
+                        () => value = (value - 0.2).clamp(0.0, 5.0),
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    TonalButton(
+                      label: '音量 +',
+                      onPressed: () => setSheetState(
+                        () => value = (value + 0.2).clamp(0.0, 5.0),
+                      ),
+                    ),
+                  ],
                 ),
                 const SizedBox(height: 16),
                 PrimaryButton(

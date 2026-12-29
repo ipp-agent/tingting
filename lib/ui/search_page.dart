@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:material_ui/material_ui.dart';
 
 import '../models.dart';
@@ -10,13 +12,21 @@ import 'theme.dart';
 import 'widgets.dart';
 
 class SearchPage extends StatefulWidget {
-  const SearchPage({super.key, this.initialSourceId, this.title});
+  const SearchPage({
+    super.key,
+    this.initialSourceId,
+    this.title,
+    this.initialKeyword,
+  });
 
   /// 从某个书源进来时，默认只搜这个源。
   final String? initialSourceId;
 
   /// 页面标题，例如「在「喜马拉雅」里搜索」。
   final String? title;
+
+  /// 进入页面后自动搜索的关键词（例如播放页的「搜索当前书籍」）。
+  final String? initialKeyword;
 
   @override
   State<SearchPage> createState() => _SearchPageState();
@@ -28,8 +38,21 @@ class _SearchPageState extends State<SearchPage> {
   List<Book> _results = <Book>[];
   List<String> _failedSources = <String>[];
   bool _loading = false;
+  bool _gridMode = false;
   String? _searched;
   String? _error;
+
+  @override
+  void initState() {
+    super.initState();
+    final String keyword = widget.initialKeyword?.trim() ?? '';
+    if (keyword.isNotEmpty) {
+      _controller.text = keyword;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _search();
+      });
+    }
+  }
 
   static const List<String> _hotKeywords = <String>[
     '三体',
@@ -50,6 +73,7 @@ class _SearchPageState extends State<SearchPage> {
     final String keyword = _controller.text.trim();
     if (keyword.isEmpty) return;
     FocusScope.of(context).unfocus();
+    unawaited(AppScope.of(context).settings.addSearchHistory(keyword));
     setState(() {
       _loading = true;
       _error = null;
@@ -111,17 +135,90 @@ class _SearchPageState extends State<SearchPage> {
     _search();
   }
 
+  /// 右下角的搜索选项：布局、搜索模式与清除记录。
+  Future<void> _showOptions() async {
+    await showModalBottomSheet<void>(
+      context: context,
+      showDragHandle: true,
+      builder: (BuildContext sheetContext) {
+        final settings = AppScope.of(sheetContext).settings;
+        void close(VoidCallback next) {
+          Navigator.pop(sheetContext);
+          next();
+        }
+
+        return SafeArea(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: <Widget>[
+              ListTile(
+                leading: Icon(
+                  _gridMode
+                      ? Icons.view_list_outlined
+                      : Icons.grid_view_rounded,
+                ),
+                title: Text(_gridMode ? '切换为列表布局' : '切换为表格布局'),
+                onTap: () =>
+                    close(() => setState(() => _gridMode = !_gridMode)),
+              ),
+              ListTile(
+                leading: const Icon(Icons.tune_rounded),
+                title: Text(settings.exactSearch ? '切换为模糊搜索' : '切换为精确搜索'),
+                subtitle: Text(
+                  settings.exactSearch ? '当前：标题或作者完整包含关键词' : '当前：尽量多地返回相关结果',
+                ),
+                onTap: () => close(() async {
+                  await settings.setExactSearch(!settings.exactSearch);
+                  if (mounted && _searched != null) unawaited(_search());
+                }),
+              ),
+              ListTile(
+                leading: const Icon(Icons.hub_outlined),
+                title: Text(settings.aggregateSearch ? '关闭聚合搜索' : '开启聚合搜索'),
+                subtitle: Text(
+                  settings.aggregateSearch ? '当前：同时查询所有已启用书源' : '当前：只查询首个已启用书源',
+                ),
+                onTap: () => close(() async {
+                  await settings.setAggregateSearch(!settings.aggregateSearch);
+                  if (mounted && _searched != null) unawaited(_search());
+                }),
+              ),
+              ListTile(
+                leading: const Icon(Icons.delete_sweep_outlined),
+                title: const Text('清除搜索记录'),
+                enabled: settings.searchHistory.isNotEmpty,
+                onTap: () => close(() async {
+                  await settings.clearSearchHistory();
+                  if (mounted) {
+                    ScaffoldMessenger.of(context)
+                        .showSnackBar(const SnackBar(content: Text('搜索记录已清除')));
+                  }
+                }),
+              ),
+            ],
+          ),
+        );
+      },
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
-    final List<ContentSource> sources = AppScope.of(context).sources
+    final AppController scope = AppScope.of(context);
+    final settings = scope.settings;
+    final List<ContentSource> sources = scope.sources
         .where(
           (ContentSource source) =>
-              AppScope.of(context).settings.isEnabled(source.id) &&
-              source.supportsSearch,
+              settings.isEnabled(source.id) && source.supportsSearch,
         )
         .toList();
 
     return Scaffold(
+      floatingActionButton: FloatingActionButton.small(
+        tooltip: '搜索选项',
+        onPressed: _showOptions,
+        child: const Icon(Icons.tune_rounded),
+      ),
       body: SafeArea(
         bottom: false,
         child: Column(
@@ -130,7 +227,9 @@ class _SearchPageState extends State<SearchPage> {
             PageHeader(
               title: widget.title ?? '搜索',
               subtitle: _sourceId == null
-                  ? '一次问到 ${sources.length} 个已启用的数据源'
+                  ? (settings.aggregateSearch
+                        ? '一次问到 ${sources.length} 个已启用的数据源'
+                        : '聚合搜索已关闭，仅搜索首个已启用源')
                   : '只在当前书源里搜索',
               leading: Navigator.canPop(context)
                   ? TonalIconButton(
@@ -290,6 +389,39 @@ class _SearchPageState extends State<SearchPage> {
       return ListView(
         padding: const EdgeInsets.only(bottom: 24),
         children: <Widget>[
+          if (AppScope.of(context)
+              .settings
+              .searchHistory
+              .isNotEmpty) ...<Widget>[
+            SectionHeader(
+              title: '搜索记录',
+              action: TextButton(
+                onPressed: () =>
+                    AppScope.of(context).settings.clearSearchHistory(),
+                child: const Text('清空'),
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: AppTheme.gutter),
+              child: Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: <Widget>[
+                  for (final String keyword in AppScope.of(
+                    context,
+                  ).settings.searchHistory)
+                    InputChip(
+                      label: Text(keyword),
+                      onPressed: () => _useKeyword(keyword),
+                      onDeleted: () =>
+                          AppScope.of(context).settings
+                              .removeSearchHistory(keyword),
+                      deleteButtonTooltipMessage: '删除记录',
+                    ),
+                ],
+              ),
+            ),
+          ],
           const SectionHeader(title: '试试这些', subtitle: '点一下就能多源同搜'),
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: AppTheme.gutter),
@@ -366,12 +498,65 @@ class _SearchPageState extends State<SearchPage> {
         onAction: _search,
       );
     }
+    final Widget summary = Padding(
+      padding: const EdgeInsets.only(bottom: 4),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: <Widget>[
+          Text(
+            _sourceId == null
+                ? '「$_searched」共 ${_results.length} 个结果'
+                : '当前来源 ${visibleResults.length} 个 · 全部 ${_results.length} 个结果',
+            style: Theme.of(context).textTheme.bodySmall!
+                .copyWith(color: scheme.onSurfaceVariant),
+          ),
+          if (_failedSources.isNotEmpty) ...<Widget>[
+            const SizedBox(height: 8),
+            _failedNotice(),
+          ],
+        ],
+      ),
+    );
+    if (_gridMode) {
+      final double available =
+          MediaQuery.of(context).size.width - AppTheme.gutter * 2;
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: <Widget>[
+          Padding(
+            padding: const EdgeInsets.fromLTRB(
+              AppTheme.gutter,
+              4,
+              AppTheme.gutter,
+              8,
+            ),
+            child: summary,
+          ),
+          Expanded(
+            child: GridView.builder(
+              padding: const EdgeInsets.fromLTRB(
+                AppTheme.gutter,
+                0,
+                AppTheme.gutter,
+                88,
+              ),
+              gridDelegate: BookGridMetrics.delegate(available),
+              itemCount: visibleResults.length,
+              itemBuilder: (BuildContext context, int index) {
+                final Book book = visibleResults[index];
+                return BookCard(book: book, onTap: () => _openBook(book));
+              },
+            ),
+          ),
+        ],
+      );
+    }
     return ListView.separated(
       padding: const EdgeInsets.fromLTRB(
         AppTheme.gutter,
         4,
         AppTheme.gutter,
-        24,
+        88,
       ),
       itemCount: visibleResults.length + 1,
       separatorBuilder: (BuildContext context, int index) =>
@@ -380,22 +565,7 @@ class _SearchPageState extends State<SearchPage> {
         if (index == 0) {
           return Padding(
             padding: const EdgeInsets.only(bottom: 4),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: <Widget>[
-                Text(
-                  _sourceId == null
-                      ? '「$_searched」共 ${_results.length} 个结果'
-                      : '当前来源 ${visibleResults.length} 个 · 全部 ${_results.length} 个结果',
-                  style: Theme.of(context).textTheme.bodySmall!
-                      .copyWith(color: scheme.onSurfaceVariant),
-                ),
-                if (_failedSources.isNotEmpty) ...<Widget>[
-                  const SizedBox(height: 8),
-                  _failedNotice(),
-                ],
-              ],
-            ),
+            child: summary,
           );
         }
         final Book book = visibleResults[index - 1];

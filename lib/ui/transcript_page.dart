@@ -42,6 +42,7 @@ class TranscriptPage extends StatefulWidget {
     required this.positionListenable,
     required this.onSeek,
     this.chapterTitle = '',
+    this.textScale = 1.0,
   });
 
   final TranscriptStore store;
@@ -50,6 +51,9 @@ class TranscriptPage extends StatefulWidget {
   final String chapterTitle;
   final ValueListenable<Duration> positionListenable;
   final Future<void> Function(Duration position) onSeek;
+
+  /// 文稿字号倍率（来自设置里的字幕与歌词设置）。
+  final double textScale;
 
   @override
   State<TranscriptPage> createState() => _TranscriptPageState();
@@ -425,6 +429,13 @@ class _TranscriptPageState extends State<TranscriptPage> {
                         cue.text,
                         style: Theme.of(context).textTheme.bodyLarge?.copyWith(
                           color: foreground,
+                          fontSize:
+                              (Theme.of(context)
+                                      .textTheme
+                                      .bodyLarge
+                                      ?.fontSize ??
+                                  16) *
+                              widget.textScale,
                           fontWeight: active
                               ? FontWeight.w600
                               : FontWeight.w400,

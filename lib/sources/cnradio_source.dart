@@ -72,6 +72,9 @@ class CnRadioSource extends ContentSource {
   String get name => '云听电台';
 
   @override
+  double get rating => 4.0;
+
+  @override
   String get description => '央广「云听」的广播电台直播：中国之声、经济之声和各省市电台，央广频道可回听最近 7 天节目。';
 
   @override

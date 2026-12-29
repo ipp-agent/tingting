@@ -40,6 +40,15 @@ abstract class ContentSource {
   /// 标记依赖用户自己的订阅、文件或存储配置的数据源。
   bool get isPersonalResource => false;
 
+  /// 书源的热度；0 表示未提供，不展示。
+  int get popularity => 0;
+
+  /// 推荐指数（0–5 星）；0 表示未评分，不展示。
+  double get rating => 0;
+
+  /// 该源是否包含广告（用于在书源卡片上提示）。
+  bool get hasAds => false;
+
   bool get supportsSearch;
   bool get supportsCatalog;
   bool get supportsImport;
